@@ -1,10 +1,27 @@
-# 🐾 Paws Shelter — Pet Adoption System (React Frontend)
+# 🐶 Pet Shelter & Adoption System  
 
-Welcome to the **Paws Shelter** frontend repository! This is a modern, responsive Single Page Application (SPA) built using **React 18** and **Vite** that delivers an interactive, beautiful, and fluid user experience for pet adoption and shelter management.
+A **full-featured web application** for managing adoptable pets, adoption requests, and shelter data.  
+Built with **PHP, Supabase, HTML, CSS, and JavaScript**, this project combines **frontend design, backend logic, and cloud database integration** to create a realistic pet adoption platform.  
+=======
+# 🐾 Pet Shelter  
 
-This project features a custom-designed **glassmorphism user interface** crafted with vanilla CSS, dynamic micro-animations, skeleton loaders, and a multi-step adoption workflow.
+**Pet Shelter** is a web-based shelter and adoption management platform designed to showcase pets, manage shelter data, and demonstrate a complete frontend–backend integrated project. The system focuses on clarity, structure, and real-world applicability for academic and portfolio use.
 
-🔗 **Live Demo:** https://mfathumsachcha-netizen.github.io/petshelter-Demo/
+🔗 **Live Demo:**  
+👉 https://mfathumsachcha-netizen.github.io/petshelter-Demo/
+
+---
+
+## 📖 Project Description
+
+The Pet Shelter project simulates a real shelter environment where pets can be displayed with details and images. It combines frontend user interfaces with backend logic and database design, making it suitable for learning full-stack development concepts and showcasing practical implementation skills.
+
+This project emphasizes:
+- Clean UI presentation
+- Structured data handling
+- Image upload management
+- Database-driven architecture
+>>>>>>> 862e6c01aabcc2f69d49697481f1c4f9567bf3d4
 
 ---
 
