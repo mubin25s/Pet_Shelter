@@ -1,7 +1,19 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiCall } from '../api/api';
 
-const AuthContext = createContext(null);
+const defaultAuth = {
+  user: null,
+  loggedIn: false,
+  loading: true,
+  refreshSession: async () => {},
+  logout: async () => {},
+  setUser: () => {},
+  setLoggedIn: () => {},
+};
+
+const AuthContext =
+  globalThis.__PAWS_AUTH_CONTEXT__ ||
+  (globalThis.__PAWS_AUTH_CONTEXT__ = createContext(defaultAuth));
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);

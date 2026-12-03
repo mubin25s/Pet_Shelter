@@ -2,11 +2,12 @@ import React from 'react';
 import StatusBadge from './StatusBadge';
 import '../styles/cards.css';
 
-function getPetImageUrl(image) {
+export function getPetImageUrl(image) {
   if (!image) return '/images/dog_1.webp';
-  if (image.startsWith('http')) return image;
+  if (image.startsWith('http') || image.startsWith('data:') || image.startsWith('/')) return image;
+  if (image.startsWith('images/')) return '/' + image;
   if (image.startsWith('../')) return image;
-  return '/backend/' + image; // served via PHP server
+  return '/backend/' + image;
 }
 
 export default function PetCard({ pet, onViewDetails }) {

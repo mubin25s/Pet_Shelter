@@ -67,18 +67,24 @@ export default function Navbar() {
                 onMouseEnter={() => setDropdownOpen(true)}
                 onMouseLeave={() => setDropdownOpen(false)}
               >
-                <button className="nav-link dropdown-toggle">
+                <button
+                  type="button"
+                  className="nav-link dropdown-toggle"
+                  onClick={() => setDropdownOpen(prev => !prev)}
+                >
                   Adoption
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <polyline points="6 9 12 15 18 9"/>
                   </svg>
                 </button>
-                <div className={`dropdown-menu ${dropdownOpen ? '' : ''}`}>
-                  <Link to="/adopt" className="dropdown-item">🐾 Adopt a Pet</Link>
-                  <Link to="/give-pet" className="dropdown-item">🏡 Give a Pet</Link>
-                  <Link to="/rescue" className="dropdown-item">🚑 Report a Rescue</Link>
+                <div className={`dropdown-menu ${dropdownOpen ? 'mobile-open' : ''}`}>
+                  <Link to="/adopt" className="dropdown-item" onClick={() => setDropdownOpen(false)}>🐾 Adopt a Pet</Link>
+                  <Link to="/give-pet" className="dropdown-item" onClick={() => setDropdownOpen(false)}>🏡 Give a Pet</Link>
+                  <Link to="/rescue" className="dropdown-item" onClick={() => setDropdownOpen(false)}>🚑 Report a Rescue</Link>
                 </div>
               </div>
+
+              <Link to="/donate" className={`nav-link ${isActive('/donate') ? 'active' : ''}`}>Donate</Link>
 
               {loggedIn && dashLink && (
                 <Link to={dashLink.to} className="btn btn-primary btn-sm">

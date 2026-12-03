@@ -1,0 +1,1018 @@
+import 'dotenv/config';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import express from 'express';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import multer from 'multer';
+import mongoose from 'mongoose';
+
+import { connectDB, stopDB, getDbInfo } from './db.js';
+import {
+  User,
+  Pet,
+  Adoption,
+  Rescue,
+  Donation,
+  Expense,
+  PaymentMethod,
+  Setting,
+  Message,
+  ActivityLog,
+} from './models.js';
+import { seedDatabaseIfEmpty } from './seed.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 5000;
+const JWT_SECRET = process.env.JWT_SECRET || 'paws_shelter_jwt_secret_2026';
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const COOKIE_NAME = 'paws_token';
+
+const uploadsDir = path.join(__dirname, 'uploads');
+fs.mkdirSync(uploadsDir, { recursive: true });
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, uploadsDir),
+  filename: (_req, file, cb) => {
+    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    cb(null, `${Date.now()}_${safeName}`);
+  },
+});
+const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
+
+const app = express();
+
+app.use(
+  cors({
+    origin: [CLIENT_ORIGIN, 'http://127.0.0.1:5173', 'http://localhost:5173'],
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+app.use('/uploads', express.static(uploadsDir));
+
+// Attach current user from JWT cookie if present
+app.use(async (req, _res, next) => {
+  const token = req.cookies?.[COOKIE_NAME];
+  if (!token) {
+    req.user = null;
+    return next();
+  }
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    const user = await User.findById(payload.id).select('-password').lean();
+    if (user) {
+      req.user = {
+        id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      };
+    } else {
+      req.user = null;
+    }
+  } catch {
+    req.user = null;
+  }
+  next();
+});
+
+function setAuthCookie(res, user) {
+  const token = jwt.sign(
+    { id: user._id.toString(), role: user.role },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+  res.cookie(COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: false,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: '/',
+  });
+}
+
+async function logActivity(userId, action, details = '') {
+  try {
+    await ActivityLog.create({
+      user_id: userId && mongoose.isValidObjectId(userId) ? userId : null,
+      action,
+      details,
+    });
+  } catch {
+    // non-fatal
+  }
+}
+
+function serializeDoc(doc) {
+  if (!doc) return null;
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  obj.id = obj._id?.toString?.() ?? obj.id;
+  delete obj._id;
+  delete obj.__v;
+  return obj;
+}
+
+// ==========================================
+// HEALTH CHECK & LIVE MONGODB TABLE VIEWER (/db)
+// ==========================================
+const COLLECTIONS = [
+  { name: 'users', model: User, select: '-password' },
+  { name: 'pets', model: Pet },
+  { name: 'adoptions', model: Adoption },
+  { name: 'rescues', model: Rescue },
+  { name: 'donations', model: Donation },
+  { name: 'expenses', model: Expense },
+  { name: 'paymentmethods', model: PaymentMethod },
+  { name: 'settings', model: Setting },
+  { name: 'messages', model: Message },
+  { name: 'activitylogs', model: ActivityLog },
+];
+
+app.get('/api/db', async (_req, res) => {
+  try {
+    const collections = {};
+    for (const col of COLLECTIONS) {
+      const query = col.model.find({}).sort({ _id: -1 }).limit(200);
+      if (col.select) query.select(col.select);
+      const docs = await query.lean();
+      collections[col.name] = docs;
+    }
+    const info = getDbInfo();
+    res.json({
+      uri: `${info.mode === 'atlas' ? '☁️ Atlas' : '💻 Local'} — ${info.uri}`,
+      database: mongoose.connection.name || 'pet_shelter',
+      collections,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/db', (_req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MongoDB Explorer — pet_shelter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #fffbf0; color: #3a2e28; }
+    header { background: linear-gradient(135deg, #e67e22, #f39c12); color: #fff; padding: 18px 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    header h1 { font-size: 1.35rem; }
+    .uri-pill { background: rgba(255,255,255,0.2); padding: 6px 12px; border-radius: 999px; font-family: Consolas, monospace; font-size: 0.85rem; }
+    .layout { display: grid; grid-template-columns: 230px 1fr; min-height: calc(100vh - 68px); }
+    aside { background: #fff; border-right: 1px solid #f0e4d4; padding: 16px; }
+    aside h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1px; color: #8c7a6b; margin-bottom: 10px; }
+    .col-btn { width: 100%; text-align: left; background: none; border: none; padding: 10px 12px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: 600; color: #4a3b32; margin-bottom: 4px; }
+    .col-btn:hover { background: #fff5e8; }
+    .col-btn.active { background: #e67e22; color: #fff; }
+    .count { font-size: 0.78rem; background: rgba(0,0,0,0.08); padding: 2px 8px; border-radius: 999px; }
+    .col-btn.active .count { background: rgba(255,255,255,0.25); }
+    main { padding: 24px; overflow-x: auto; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+    .refresh-btn { background: #e67e22; color: #fff; border: none; padding: 8px 18px; border-radius: 999px; font-weight: 700; cursor: pointer; }
+    .refresh-btn:hover { background: #cf6d17; }
+    .table-box { background: #fff; border-radius: 14px; box-shadow: 0 8px 25px rgba(0,0,0,0.06); overflow-x: auto; border: 1px solid #f0e4d4; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th { background: #faf4ea; text-align: left; padding: 11px 14px; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.5px; color: #7a6a60; border-bottom: 1px solid #eee; white-space: nowrap; }
+    td { padding: 10px 14px; border-bottom: 1px solid #f4efe8; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    tr:hover td { background: #fffaf3; }
+    .empty { padding: 40px; text-align: center; color: #8c7a6b; }
+    @media (max-width: 768px) { .layout { grid-template-columns: 1fr; } aside { border-right: none; border-bottom: 1px solid #f0e4d4; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🍃 MongoDB Live Explorer — <span id="db-name">pet_shelter</span></h1>
+    </div>
+    <div class="uri-pill" id="db-uri">mongodb://127.0.0.1:27017/pet_shelter</div>
+  </header>
+  <div class="layout">
+    <aside>
+      <h2>Collections</h2>
+      <div id="col-list">Loading...</div>
+    </aside>
+    <main>
+      <div class="toolbar">
+        <h2 id="active-title">Collection</h2>
+        <button class="refresh-btn" onclick="loadDB()">↻ Refresh Live Data</button>
+      </div>
+      <div class="table-box" id="table-container">
+        <div class="empty">Loading MongoDB collections...</div>
+      </div>
+    </main>
+  </div>
+  <script>
+    let dbData = null;
+    let activeCol = 'users';
+
+    function esc(val) {
+      if (val === null || val === undefined) return '';
+      const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function render() {
+      if (!dbData) return;
+      document.getElementById('db-name').textContent = dbData.database;
+      document.getElementById('db-uri').textContent = dbData.uri;
+
+      const names = Object.keys(dbData.collections);
+      if (!names.includes(activeCol)) activeCol = names[0];
+
+      document.getElementById('col-list').innerHTML = names.map(name =>
+        '<button class="col-btn ' + (name === activeCol ? 'active' : '') + '" onclick="selectCol(\\'' + name + '\\')">' +
+        '<span>' + name + '</span><span class="count">' + dbData.collections[name].length + '</span></button>'
+      ).join('');
+
+      const rows = dbData.collections[activeCol] || [];
+      document.getElementById('active-title').textContent = activeCol + ' (' + rows.length + ' documents)';
+
+      if (!rows.length) {
+        document.getElementById('table-container').innerHTML = '<div class="empty">No documents in ' + activeCol + ' yet.</div>';
+        return;
+      }
+
+      const keys = [...new Set(rows.flatMap(r => Object.keys(r)).filter(k => k !== '__v'))];
+      let html = '<table><thead><tr>' + keys.map(k => '<th>' + esc(k) + '</th>').join('') + '</tr></thead><tbody>';
+      for (const row of rows) {
+        html += '<tr>' + keys.map(k => '<td title="' + esc(row[k]) + '">' + esc(row[k]) + '</td>').join('') + '</tr>';
+      }
+      html += '</tbody></table>';
+      document.getElementById('table-container').innerHTML = html;
+    }
+
+    window.selectCol = function(name) { activeCol = name; render(); };
+
+    window.loadDB = async function() {
+      const res = await fetch('/api/db');
+      dbData = await res.json();
+      render();
+    };
+
+    loadDB();
+  </script>
+</body>
+</html>`);
+});
+
+app.get('/api/health', async (_req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+  const counts = ready
+    ? {
+        users: await User.countDocuments(),
+        pets: await Pet.countDocuments(),
+        adoptions: await Adoption.countDocuments(),
+        rescues: await Rescue.countDocuments(),
+        donations: await Donation.countDocuments(),
+        expenses: await Expense.countDocuments(),
+        messages: await Message.countDocuments(),
+        activity_logs: await ActivityLog.countDocuments(),
+      }
+    : null;
+  res.json({ status: ready ? 'ok' : 'disconnected', database: 'mongodb', connection: getDbInfo(), counts });
+});
+
+// ==========================================
+// AUTH ROUTES (/api/auth.php)
+// ==========================================
+app.all('/api/auth.php', async (req, res) => {
+  const action = req.query.action || '';
+
+  try {
+    if (action === 'check_session') {
+      if (req.user) {
+        return res.json({ loggedIn: true, user: req.user });
+      }
+      return res.json({ loggedIn: false });
+    }
+
+    if (action === 'register' && req.method === 'POST') {
+      const name = (req.body.name || '').trim();
+      const email = (req.body.email || '').trim().toLowerCase();
+      const password = req.body.password || '';
+
+      if (!name || !email || !password) {
+        return res.json({ success: false, error: 'All fields are required.' });
+      }
+      if (password.length < 6) {
+        return res.json({ success: false, error: 'Password must be at least 6 characters.' });
+      }
+
+      const exists = await User.findOne({ email });
+      if (exists) {
+        return res.json({ success: false, error: 'An account with this email already exists.' });
+      }
+
+      const hashedPassword = await bcrypt.hash(password, 10);
+      const created = await User.create({
+        name,
+        email,
+        password: hashedPassword,
+        role: 'user',
+      });
+
+      await logActivity(created._id, 'register', `New user registered: ${name}`);
+      return res.json({
+        success: true,
+        user: { id: created._id.toString(), name: created.name, email: created.email, role: created.role },
+      });
+    }
+
+    if (action === 'login' && req.method === 'POST') {
+      const email = (req.body.email || '').trim().toLowerCase();
+      const password = req.body.password || '';
+
+      const user = await User.findOne({ email });
+      if (!user) {
+        return res.json({ success: false, error: 'User not registered', code: 'USER_NOT_FOUND' });
+      }
+
+      const match = await bcrypt.compare(password, user.password);
+      if (!match) {
+        return res.json({ success: false, error: 'Incorrect password', code: 'INVALID_PASSWORD' });
+      }
+
+      setAuthCookie(res, user);
+      await logActivity(user._id, 'login', `${user.name} (${user.role}) logged in`);
+
+      return res.json({
+        success: true,
+        role: user.role,
+        user: { id: user._id.toString(), name: user.name, email: user.email, role: user.role },
+      });
+    }
+
+    if (action === 'logout') {
+      if (req.user) {
+        await logActivity(req.user.id, 'logout', `${req.user.name} logged out`);
+      }
+      res.clearCookie(COOKIE_NAME, { path: '/' });
+      return res.json({ success: true });
+    }
+
+    return res.json({ success: false, error: 'Invalid auth action' });
+  } catch (err) {
+    console.error('[auth.php]', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// PETS ROUTES (/api/pets.php)
+// ==========================================
+app.get('/api/pets.php', async (req, res) => {
+  try {
+    const showAll = req.query.all === '1';
+    const filter = showAll ? {} : { status: 'available' };
+    const pets = await Pet.find(filter).sort({ created_at: -1 }).lean();
+    res.json(pets.map(serializeDoc));
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/pets.php', upload.single('image'), async (req, res) => {
+  try {
+    if (!req.user) return res.json({ success: false, error: 'Please log in first.' });
+
+    const action = req.query.action || req.body.action;
+    const uploadedImage = req.file ? `/uploads/${req.file.filename}` : null;
+
+    if (action === 'update' || req.body.id) {
+      const pet = await Pet.findById(req.body.id);
+      if (!pet) return res.json({ success: false, error: 'Pet not found.' });
+
+      pet.name = req.body.name ?? pet.name;
+      pet.type = req.body.type ?? pet.type;
+      pet.age = req.body.age ?? pet.age;
+      pet.description = req.body.description ?? pet.description;
+      pet.history = req.body.history ?? pet.history;
+      pet.food_habit = req.body.food_habit ?? pet.food_habit;
+      pet.health_status = req.body.health_status ?? pet.health_status;
+      pet.vaccine_status = req.body.vaccine_status ?? pet.vaccine_status;
+      pet.status = req.body.status ?? pet.status;
+      if (uploadedImage) pet.image = uploadedImage;
+
+      await pet.save();
+      await logActivity(req.user.id, 'pet_update', `Updated pet profile: ${pet.name}`);
+      return res.json({ success: true, pet: serializeDoc(pet) });
+    }
+
+    const created = await Pet.create({
+      name: req.body.name || 'Unnamed Pet',
+      type: req.body.type || 'Dog',
+      age: req.body.age || 'Unknown',
+      image: uploadedImage || req.body.image || '/images/dog_1.webp',
+      description: req.body.description || '',
+      history: req.body.history || 'Submitted via Paws Shelter',
+      food_habit: req.body.food_habit || 'Standard diet',
+      health_status: req.body.health_status || 'green',
+      vaccine_status: req.body.vaccine_status || 'Fully Vaccinated',
+      status: 'available',
+      added_by: req.user.id,
+    });
+
+    await logActivity(req.user.id, 'pet_add', `Added pet: ${created.name} (${created.type})`);
+    return res.json({ success: true, pet: serializeDoc(created) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/pets.php', async (req, res) => {
+  try {
+    if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
+      return res.json({ success: false, error: 'Unauthorized' });
+    }
+    const pet = await Pet.findByIdAndDelete(req.query.id);
+    if (pet) {
+      await logActivity(req.user.id, 'pet_delete', `Removed pet: ${pet.name}`);
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// ADOPTIONS ROUTES (/api/adoptions.php)
+// ==========================================
+app.all('/api/adoptions.php', async (req, res) => {
+  const action = req.query.action || '';
+
+  try {
+    if (action === 'submit' && req.method === 'POST') {
+      if (!req.user) return res.json({ success: false, error: 'Unauthorized' });
+
+      const pet = await Pet.findById(req.body.pet_id);
+      if (!pet) return res.json({ success: false, error: 'Pet not found' });
+
+      const existing = await Adoption.findOne({
+        user_id: req.user.id,
+        pet_id: pet._id,
+        adoption_status: 'pending',
+      });
+      if (existing) {
+        return res.json({
+          success: false,
+          error: 'You already have a pending adoption request for this pet.',
+        });
+      }
+
+      const adoption = await Adoption.create({
+        user_id: req.user.id,
+        pet_id: pet._id,
+        experience: req.body.experience || '',
+        other_pets: req.body.other_pets || 'None',
+        financial_status: req.body.financial_status || '',
+        adoption_status: 'pending',
+      });
+
+      await logActivity(req.user.id, 'adoption_submit', `Submitted adoption application for ${pet.name}`);
+      return res.json({ success: true, adoption: serializeDoc(adoption) });
+    }
+
+    const formatAdoptions = (docs) =>
+      docs.map((a) => ({
+        id: a._id.toString(),
+        user_id: a.user_id?._id?.toString?.() || '',
+        pet_id: a.pet_id?._id?.toString?.() || '',
+        user_name: a.user_id?.name || 'Unknown User',
+        email: a.user_id?.email || '',
+        pet_name: a.pet_id?.name || 'Unknown Pet',
+        pet_type: a.pet_id?.type || '',
+        pet_image: a.pet_id?.image || '/images/dog_1.webp',
+        experience: a.experience,
+        other_pets: a.other_pets,
+        financial_status: a.financial_status,
+        adoption_status: a.adoption_status,
+        submission_date: a.submission_date,
+      }));
+
+    if (action === 'list_pending') {
+      if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
+        return res.json([]);
+      }
+      const list = await Adoption.find({ adoption_status: 'pending' })
+        .populate('user_id', 'name email')
+        .populate('pet_id', 'name type image')
+        .sort({ submission_date: -1 })
+        .lean();
+      return res.json(formatAdoptions(list));
+    }
+
+    if (action === 'list_mine') {
+      if (!req.user) return res.json([]);
+      const list = await Adoption.find({ user_id: req.user.id })
+        .populate('user_id', 'name email')
+        .populate('pet_id', 'name type image')
+        .sort({ submission_date: -1 })
+        .lean();
+      return res.json(formatAdoptions(list));
+    }
+
+    if (action === 'list_all') {
+      const list = await Adoption.find({})
+        .populate('user_id', 'name email')
+        .populate('pet_id', 'name type image')
+        .sort({ submission_date: -1 })
+        .lean();
+      return res.json(formatAdoptions(list));
+    }
+
+    if (action === 'approve' && req.method === 'POST') {
+      if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      const { id, pet_id } = req.body;
+      await Adoption.findByIdAndUpdate(id, { adoption_status: 'approved' });
+      await Adoption.updateMany(
+        { pet_id, _id: { $ne: id }, adoption_status: 'pending' },
+        { adoption_status: 'rejected' }
+      );
+      const pet = await Pet.findByIdAndUpdate(pet_id, { status: 'adopted' }, { new: true });
+      await logActivity(req.user.id, 'adoption_approve', `Approved adoption for ${pet?.name || 'pet'}`);
+      return res.json({ success: true });
+    }
+
+    if (action === 'reject' && req.method === 'POST') {
+      if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      await Adoption.findByIdAndUpdate(req.body.id, { adoption_status: 'rejected' });
+      await logActivity(req.user.id, 'adoption_reject', `Rejected adoption request #${req.body.id}`);
+      return res.json({ success: true });
+    }
+
+    return res.json({ success: false, error: 'Invalid adoption action' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// SETTINGS ROUTES (/api/settings.php)
+// ==========================================
+app.get('/api/settings.php', async (_req, res) => {
+  try {
+    let settings = await Setting.findOne({ key: 'main' }).lean();
+    if (!settings) {
+      settings = await Setting.create({ key: 'main' });
+    }
+    res.json(serializeDoc(settings));
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/settings.php', async (req, res) => {
+  try {
+    if (!req.user || req.user.role !== 'admin') {
+      return res.json({ success: false, error: 'Unauthorized' });
+    }
+    const updated = await Setting.findOneAndUpdate(
+      { key: 'main' },
+      {
+        contact_email: req.body.contact_email ?? '',
+        contact_phone: req.body.contact_phone ?? '',
+        shelter_location: req.body.shelter_location ?? '',
+        about_text: req.body.about_text ?? '',
+        founder_name: req.body.founder_name ?? '',
+      },
+      { new: true, upsert: true }
+    );
+    await logActivity(req.user.id, 'settings_update', 'Updated shelter settings');
+    res.json({ success: true, settings: serializeDoc(updated) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// MISC ROUTES (/api/misc.php)
+// ==========================================
+app.all('/api/misc.php', upload.single('image'), async (req, res) => {
+  const type = req.query.type || '';
+  const action = req.query.action || '';
+
+  try {
+    // --- DONATIONS ---
+    if (type === 'donation') {
+      if (req.method === 'GET') {
+        const [donations, expenses] = await Promise.all([
+          Donation.find({}).populate('user_id', 'name').sort({ donation_date: -1 }).lean(),
+          Expense.find({}).populate('requested_by', 'name').sort({ expense_date: -1 }).lean(),
+        ]);
+        const totalDonations = donations.reduce((s, d) => s + Number(d.amount || 0), 0);
+        const totalExpenses = expenses
+          .filter((e) => e.status === 'approved')
+          .reduce((s, e) => s + Number(e.amount || 0), 0);
+
+        return res.json({
+          balance: Number((totalDonations - totalExpenses).toFixed(2)),
+          total_donations: Number(totalDonations.toFixed(2)),
+          total_expenses: Number(totalExpenses.toFixed(2)),
+          donations: donations.map((d) => ({
+            id: d._id.toString(),
+            donor_name: d.donor_name || d.user_id?.name || 'Supporter',
+            amount: d.amount,
+            payment_method: d.payment_method,
+            donation_date: d.donation_date,
+          })),
+          expenses: expenses.map((e) => ({
+            id: e._id.toString(),
+            description: e.description,
+            amount: e.amount,
+            status: e.status,
+            requester_name: e.requested_by?.name || 'Staff',
+            expense_date: e.expense_date,
+          })),
+        });
+      }
+
+      if (req.method === 'POST') {
+        if (!req.user) return res.json({ success: false, error: 'Please log in to donate.' });
+        const amount = Number(req.body.amount);
+        if (!amount || amount <= 0) {
+          return res.json({ success: false, error: 'Please enter a valid donation amount.' });
+        }
+        const created = await Donation.create({
+          user_id: req.user.id,
+          donor_name: req.user.name,
+          amount,
+          payment_method: req.body.payment_method || 'Card',
+        });
+        await logActivity(req.user.id, 'donation', `Donated $${amount.toFixed(2)} via ${created.payment_method}`);
+        return res.json({ success: true, donation: serializeDoc(created) });
+      }
+    }
+
+    // --- EXPENSES ---
+    if (type === 'expense' && req.method === 'POST') {
+      if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      const amount = Number(req.body.amount);
+      if (!amount || amount <= 0) return res.json({ success: false, error: 'Enter a valid amount.' });
+
+      const status = req.user.role === 'admin' ? 'approved' : 'pending';
+      const exp = await Expense.create({
+        description: req.body.description || 'Shelter Expense',
+        amount,
+        status,
+        requested_by: req.user.id,
+      });
+      await logActivity(
+        req.user.id,
+        status === 'approved' ? 'expense_record' : 'expense_request',
+        `${status === 'approved' ? 'Recorded' : 'Requested'} $${amount.toFixed(2)}: ${exp.description}`
+      );
+      return res.json({ success: true, expense: serializeDoc(exp) });
+    }
+
+    if (type === 'expense_requests') {
+      if (!req.user) return res.json([]);
+      const filter = req.user.role === 'volunteer' ? { requested_by: req.user.id } : { status: 'pending' };
+      const list = await Expense.find(filter)
+        .populate('requested_by', 'name')
+        .sort({ expense_date: -1 })
+        .lean();
+      return res.json(
+        list.map((e) => ({
+          id: e._id.toString(),
+          description: e.description,
+          amount: e.amount,
+          status: e.status,
+          requester_name: e.requested_by?.name || 'Volunteer',
+          expense_date: e.expense_date,
+        }))
+      );
+    }
+
+    if (type === 'expense_action' && req.method === 'POST') {
+      if (!req.user || req.user.role !== 'admin') {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      const status = req.body.status === 'approved' ? 'approved' : 'rejected';
+      const exp = await Expense.findByIdAndUpdate(req.body.id, { status }, { new: true });
+      if (!exp) return res.json({ success: false, error: 'Expense not found' });
+      await logActivity(req.user.id, `expense_${status}`, `${status} expense ($${exp.amount}): ${exp.description}`);
+      return res.json({ success: true });
+    }
+
+    // --- PAYMENT METHODS ---
+    if (type === 'payment_methods') {
+      if (!req.user) return res.json([]);
+      if (req.method === 'GET') {
+        const methods = await PaymentMethod.find({ user_id: req.user.id }).sort({ created_at: -1 }).lean();
+        return res.json(methods.map(serializeDoc));
+      }
+      if (req.method === 'POST') {
+        const pm = await PaymentMethod.create({
+          user_id: req.user.id,
+          type: req.body.type || 'card',
+          provider: req.body.provider || 'Card',
+          display_info: req.body.display_info || 'Saved method',
+        });
+        return res.json({ success: true, method: serializeDoc(pm) });
+      }
+      if (req.method === 'DELETE') {
+        await PaymentMethod.findOneAndDelete({ _id: req.query.id, user_id: req.user.id });
+        return res.json({ success: true });
+      }
+    }
+
+    // --- RESCUES ---
+    if (type === 'rescue') {
+      if (req.method === 'GET') {
+        if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
+          return res.json([]);
+        }
+        const rescues = await Rescue.find({ status: 'reported' }).sort({ report_date: -1 }).lean();
+        return res.json(rescues.map(serializeDoc));
+      }
+
+      if (req.method === 'POST') {
+        if (action === 'approve') {
+          if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
+            return res.json({ success: false, error: 'Unauthorized' });
+          }
+          const rescue = await Rescue.findById(req.body.id);
+          if (!rescue) return res.json({ success: false, error: 'Rescue report not found.' });
+
+          rescue.status = 'rescued';
+          await rescue.save();
+
+          const createdPet = await Pet.create({
+            name: rescue.name || 'Rescued Friend',
+            type: rescue.type || 'Animal',
+            age: 'Unknown',
+            image: rescue.image || '/images/dog_1.webp',
+            description: rescue.description || 'Recently rescued and now safe at Paws Shelter.',
+            history: `Rescued from ${rescue.location}`,
+            food_habit: 'Shelter care diet',
+            health_status: 'yellow',
+            vaccine_status: 'Partially Vaccinated',
+            status: 'available',
+            added_by: req.user.id,
+          });
+          await logActivity(req.user.id, 'rescue_approve', `Approved rescue & created pet profile: ${createdPet.name}`);
+          return res.json({ success: true, message: 'Rescue approved and pet profile created!' });
+        }
+
+        if (action === 'reject') {
+          if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
+            return res.json({ success: false, error: 'Unauthorized' });
+          }
+          await Rescue.findByIdAndDelete(req.body.id);
+          await logActivity(req.user.id, 'rescue_reject', `Dismissed rescue report #${req.body.id}`);
+          return res.json({ success: true, message: 'Rescue report dismissed.' });
+        }
+
+        // Report new rescue
+        if (!req.user) return res.json({ success: false, error: 'Please log in to report a rescue.' });
+        const uploadedImage = req.file ? `/uploads/${req.file.filename}` : '/images/dog_1.webp';
+        const created = await Rescue.create({
+          user_id: req.user.id,
+          reporter_name: req.body.reporter_name || req.user.name,
+          reporter_address: req.body.reporter_address || '',
+          name: req.body.name || 'Stray Animal',
+          type: req.body.type || 'Dog',
+          image: uploadedImage,
+          location: req.body.location || 'Unknown Location',
+          description: req.body.description || '',
+          condition_desc: req.body.condition_desc || 'Needs attention',
+          status: 'reported',
+        });
+        await logActivity(req.user.id, 'rescue_report', `Reported rescue: ${created.name} at ${created.location}`);
+        return res.json({ success: true, rescue: serializeDoc(created) });
+      }
+    }
+
+    // --- VOLUNTEERS ---
+    if (type === 'public_volunteers') {
+      const volunteers = await User.find({ role: 'volunteer' })
+        .select('-password')
+        .sort({ created_at: -1 })
+        .lean();
+      return res.json(volunteers.map(serializeDoc));
+    }
+
+    if (type === 'create_volunteer' && req.method === 'POST') {
+      if (!req.user || req.user.role !== 'admin') {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      const email = (req.body.email || '').trim().toLowerCase();
+      if (!req.body.name || !email || !req.body.password) {
+        return res.json({ success: false, error: 'Name, email, and password are required.' });
+      }
+      const exists = await User.findOne({ email });
+      if (exists) return res.json({ success: false, error: 'Email already exists.' });
+
+      const hashedPassword = await bcrypt.hash(req.body.password, 10);
+      const vol = await User.create({
+        name: req.body.name.trim(),
+        email,
+        password: hashedPassword,
+        role: 'volunteer',
+        age: Number(req.body.age) || 22,
+        gender: req.body.gender || 'Not Specified',
+      });
+      await logActivity(req.user.id, 'volunteer_add', `Added volunteer: ${vol.name}`);
+      return res.json({ success: true, volunteer: serializeDoc(vol) });
+    }
+
+    if (type === 'remove_volunteer' && req.method === 'POST') {
+      if (!req.user || req.user.role !== 'admin') {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      const removed = await User.findOneAndDelete({ _id: req.body.id, role: 'volunteer' });
+      if (removed) {
+        await logActivity(req.user.id, 'volunteer_remove', `Removed volunteer: ${removed.name}`);
+      }
+      return res.json({ success: true });
+    }
+
+    // --- ACTIVITY LOGS ---
+    if (type === 'activity_logs') {
+      if (!req.user || req.user.role !== 'admin') return res.json([]);
+      const logs = await ActivityLog.find({})
+        .populate('user_id', 'name role')
+        .sort({ created_at: -1 })
+        .limit(200)
+        .lean();
+      return res.json(
+        logs.map((l) => ({
+          id: l._id.toString(),
+          action: l.action,
+          details: l.details,
+          created_at: l.created_at,
+          user_name: l.user_id?.name || 'System',
+          user_role: l.user_id?.role || 'system',
+        }))
+      );
+    }
+
+    return res.json({ success: false, error: `Unknown misc type: ${type}` });
+  } catch (err) {
+    console.error('[misc.php]', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// MESSAGES / LIVE CHAT ROUTES (/api/messages.php) — ALL STORED IN MONGODB
+// ==========================================
+app.all('/api/messages.php', async (req, res) => {
+  if (!req.user) return res.json({ success: false, data: [], error: 'Unauthorized' });
+  const action = req.query.action || '';
+
+  try {
+    if (action === 'get_users') {
+      const filter =
+        req.user.role === 'user'
+          ? { role: { $in: ['admin', 'volunteer'] }, _id: { $ne: req.user.id } }
+          : { _id: { $ne: req.user.id } };
+
+      const users = await User.find(filter).select('name role').lean();
+      const unreadAgg = await Message.aggregate([
+        {
+          $match: {
+            receiver_id: new mongoose.Types.ObjectId(req.user.id),
+            is_read: false,
+          },
+        },
+        { $group: { _id: '$sender_id', count: { $sum: 1 } } },
+      ]);
+      const unreadMap = new Map(unreadAgg.map((r) => [r._id.toString(), r.count]));
+
+      return res.json({
+        success: true,
+        data: users.map((u) => ({
+          id: u._id.toString(),
+          name: u.name,
+          role: u.role,
+          unread: unreadMap.get(u._id.toString()) || 0,
+        })),
+      });
+    }
+
+    if (action === 'get_conversation') {
+      const otherId = req.query.user_id;
+      if (!otherId || !mongoose.isValidObjectId(otherId)) {
+        return res.json({ success: false, data: [], error: 'Valid User ID required' });
+      }
+
+      const msgs = await Message.find({
+        $or: [
+          { sender_id: req.user.id, receiver_id: otherId },
+          { sender_id: otherId, receiver_id: req.user.id },
+        ],
+      })
+        .populate('sender_id', 'name')
+        .sort({ created_at: 1 })
+        .lean();
+
+      await Message.updateMany(
+        { sender_id: otherId, receiver_id: req.user.id, is_read: false },
+        { is_read: true }
+      );
+
+      return res.json({
+        success: true,
+        data: msgs.map((m) => ({
+          id: m._id.toString(),
+          sender_id: m.sender_id?._id?.toString?.() || m.sender_id?.toString?.() || '',
+          receiver_id: m.receiver_id?.toString?.() || '',
+          sender_name: m.sender_id?.name || 'User',
+          message: m.message,
+          is_read: m.is_read,
+          created_at: m.created_at,
+        })),
+      });
+    }
+
+    if (action === 'send' && req.method === 'POST') {
+      const { receiver_id, message } = req.body;
+      const text = (message || '').trim();
+      if (!receiver_id || !mongoose.isValidObjectId(receiver_id) || !text) {
+        return res.json({ success: false, data: [], error: 'Missing message data' });
+      }
+
+      const created = await Message.create({
+        sender_id: req.user.id,
+        receiver_id,
+        message: text,
+        is_read: false,
+      });
+
+      let autoReplySent = false;
+      if (req.user.role === 'user') {
+        await Message.create({
+          sender_id: receiver_id,
+          receiver_id: req.user.id,
+          message: 'Thank you for your message! Our shelter team will connect with you shortly. 🐾',
+          is_read: false,
+        });
+        autoReplySent = true;
+      }
+
+      return res.json({
+        success: true,
+        data: { message_id: created._id.toString(), auto_reply_sent: autoReplySent },
+      });
+    }
+
+    if (action === 'check_unread') {
+      const count = await Message.countDocuments({
+        receiver_id: req.user.id,
+        is_read: false,
+      });
+      return res.json({ success: true, data: { unread_count: count } });
+    }
+
+    return res.json({ success: false, data: [], error: 'Invalid messages action' });
+  } catch (err) {
+    console.error('[messages.php]', err);
+    res.status(500).json({ success: false, data: [], error: err.message });
+  }
+});
+
+// ==========================================
+// START SERVER
+// ==========================================
+async function start() {
+  await connectDB();
+  await seedDatabaseIfEmpty();
+
+  app.listen(PORT, '127.0.0.1', () => {
+    console.log(`[Server] Paws Shelter MongoDB API listening at http://localhost:${PORT}`);
+  });
+}
+
+process.on('SIGINT', async () => {
+  await stopDB();
+  process.exit(0);
+});
+
+process.on('SIGTERM', async () => {
+  await stopDB();
+  process.exit(0);
+});
+
+start().catch((err) => {
+  console.error('[Server] Fatal startup error:', err);
+  process.exit(1);
+});
