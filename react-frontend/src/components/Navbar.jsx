@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { apiCall } from '../api/api';
 import ConfirmModal from './ConfirmModal';
 import '../styles/navbar.css';
 
@@ -13,6 +14,19 @@ export default function Navbar() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadNotifications = useCallback(async () => {
+    if (!loggedIn) return;
+    const res = await apiCall('misc.php?type=notifications');
+    if (res && Array.isArray(res.notifications)) {
+      setNotifications(res.notifications);
+      setUnreadCount(res.unread_count || 0);
+    }
+  }, [loggedIn]);
+
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener('scroll', onScroll);
@@ -21,7 +35,19 @@ export default function Navbar() {
 
   useEffect(() => {
     setMenuOpen(false);
+    setNotifOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!loggedIn) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 8000);
+    return () => clearInterval(timer);
+  }, [loggedIn, loadNotifications]);
 
   const isActive = (path) => location.pathname === path;
 
@@ -29,6 +55,20 @@ export default function Navbar() {
   const confirmLogout = () => {
     logout(() => navigate('/'));
     setShowLogoutConfirm(false);
+  };
+
+  const handleMarkAllRead = async () => {
+    await apiCall('misc.php?type=notifications&action=mark_read', 'POST', {});
+    await loadNotifications();
+  };
+
+  const handleNotifClick = async (n) => {
+    if (!n.is_read) {
+      await apiCall('misc.php?type=notifications&action=mark_read', 'POST', { id: n.id });
+      await loadNotifications();
+    }
+    setNotifOpen(false);
+    if (n.link) navigate(n.link);
   };
 
   const getDashboardLink = () => {
@@ -85,6 +125,54 @@ export default function Navbar() {
               </div>
 
               <Link to="/donate" className={`nav-link ${isActive('/donate') ? 'active' : ''}`}>Donate</Link>
+
+              {loggedIn && (
+                <div className="notif-wrapper">
+                  <button
+                    type="button"
+                    className="notif-bell-btn"
+                    onClick={() => setNotifOpen(o => !o)}
+                    aria-label="Notifications"
+                    title="Notifications"
+                  >
+                    🔔
+                    {unreadCount > 0 && <span className="notif-count">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+                  </button>
+
+                  {notifOpen && (
+                    <div className="notif-dropdown">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, padding: '0 4px' }}>
+                        <strong style={{ fontSize: '0.9rem', color: 'var(--primary)' }}>Notifications</strong>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleMarkAllRead}
+                            style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+                      {notifications.length === 0 ? (
+                        <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem', padding: 16 }}>
+                          No notifications yet.
+                        </p>
+                      ) : (
+                        notifications.map(n => (
+                          <div
+                            key={n.id}
+                            className={`notif-item ${!n.is_read ? 'unread' : ''}`}
+                            onClick={() => handleNotifClick(n)}
+                          >
+                            <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 2 }}>{n.title}</div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{n.message}</div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {loggedIn && dashLink && (
                 <Link to={dashLink.to} className="btn btn-primary btn-sm">

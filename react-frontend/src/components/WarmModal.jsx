@@ -1,8 +1,9 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import '../styles/modals.css';
 
 export default function WarmModal({ title, message, icon = '🐾', onClose }) {
-  return (
+  return createPortal(
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={e => e.stopPropagation()}>
         <span className="modal-icon">{icon}</span>
@@ -10,6 +11,7 @@ export default function WarmModal({ title, message, icon = '🐾', onClose }) {
         <p className="modal-msg">{message}</p>
         <button onClick={onClose} className="btn btn-primary btn-full">Okay!</button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -21,6 +21,8 @@ import {
   PaymentMethod,
   Setting,
   Message,
+  Notification,
+  Visit,
   ActivityLog,
 } from './models.js';
 import { seedDatabaseIfEmpty } from './seed.js';
@@ -33,30 +35,70 @@ const JWT_SECRET = process.env.JWT_SECRET || 'paws_shelter_jwt_secret_2026';
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 const COOKIE_NAME = 'paws_token';
 
+const IS_VERCEL = Boolean(process.env.VERCEL);
 const uploadsDir = path.join(__dirname, 'uploads');
-fs.mkdirSync(uploadsDir, { recursive: true });
+if (!IS_VERCEL) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadsDir),
-  filename: (_req, file, cb) => {
-    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-    cb(null, `${Date.now()}_${safeName}`);
-  },
-});
-const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
+const storage = IS_VERCEL
+  ? multer.memoryStorage()
+  : multer.diskStorage({
+      destination: (_req, _file, cb) => cb(null, uploadsDir),
+      filename: (_req, file, cb) => {
+        const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+        cb(null, `${Date.now()}_${safeName}`);
+      },
+    });
+const upload = multer({ storage, limits: { fileSize: 4 * 1024 * 1024 } });
+
+const uploadFields = upload.fields([
+  { name: 'image', maxCount: 1 },
+  { name: 'gallery', maxCount: 4 },
+]);
+function getUploadedImageUrl(file) {
+  if (!file) return null;
+  if (file.buffer) {
+    return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+  }
+  return `/uploads/${file.filename}`;
+}
+
+async function createNotification(userId, title, message, type = 'system', link = '') {
+  try {
+    if (!userId || !mongoose.isValidObjectId(userId)) return;
+    await Notification.create({ user_id: userId, title, message, type, link, is_read: false });
+  } catch {
+    // non-fatal
+  }
+}
+
+async function notifyStaff(title, message, type = 'system', link = '') {
+  try {
+    const staff = await User.find({ role: { $in: ['admin', 'volunteer'] } }).select('_id').lean();
+    if (!staff.length) return;
+    await Notification.insertMany(
+      staff.map((s) => ({ user_id: s._id, title, message, type, link, is_read: false }))
+    );
+  } catch {
+    // non-fatal
+  }
+}
 
 const app = express();
 
 app.use(
   cors({
-    origin: [CLIENT_ORIGIN, 'http://127.0.0.1:5173', 'http://localhost:5173'],
+    origin: (origin, cb) => cb(null, origin || true),
     credentials: true,
   })
 );
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-app.use('/uploads', express.static(uploadsDir));
+if (!IS_VERCEL) {
+  app.use('/uploads', express.static(uploadsDir));
+}
 
 // Attach current user from JWT cookie if present
 app.use(async (req, _res, next) => {
@@ -74,6 +116,8 @@ app.use(async (req, _res, next) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        phone: user.phone || '',
+        address: user.address || '',
       };
     } else {
       req.user = null;
@@ -93,7 +137,7 @@ function setAuthCookie(res, user) {
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: false,
+    secure: IS_VERCEL,
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: '/',
   });
@@ -127,12 +171,14 @@ const COLLECTIONS = [
   { name: 'users', model: User, select: '-password' },
   { name: 'pets', model: Pet },
   { name: 'adoptions', model: Adoption },
+  { name: 'visits', model: Visit },
   { name: 'rescues', model: Rescue },
   { name: 'donations', model: Donation },
   { name: 'expenses', model: Expense },
   { name: 'paymentmethods', model: PaymentMethod },
   { name: 'settings', model: Setting },
   { name: 'messages', model: Message },
+  { name: 'notifications', model: Notification },
   { name: 'activitylogs', model: ActivityLog },
 ];
 
@@ -350,8 +396,99 @@ app.all('/api/auth.php', async (req, res) => {
       return res.json({
         success: true,
         role: user.role,
-        user: { id: user._id.toString(), name: user.name, email: user.email, role: user.role },
+        user: {
+          id: user._id.toString(),
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          phone: user.phone || '',
+          address: user.address || '',
+        },
       });
+    }
+
+    if (action === 'verify_staff_key' && req.method === 'POST') {
+      const code = String(req.body.code || '').trim();
+      const expected = String(process.env.STAFF_ACCESS_CODE || '10017');
+      if (code === expected) {
+        return res.json({ success: true });
+      }
+      return res.json({ success: false, error: 'Incorrect 5-digit Security Code.' });
+    }
+
+    if (action === 'update_profile' && req.method === 'POST') {
+      if (!req.user) return res.json({ success: false, error: 'Unauthorized' });
+      const name = (req.body.name || '').trim();
+      if (!name) return res.json({ success: false, error: 'Name cannot be empty.' });
+      const updated = await User.findByIdAndUpdate(
+        req.user.id,
+        {
+          name,
+          phone: (req.body.phone || '').trim(),
+          address: (req.body.address || '').trim(),
+        },
+        { new: true }
+      ).select('-password');
+      await logActivity(req.user.id, 'profile_update', `Updated profile for ${name}`);
+      return res.json({
+        success: true,
+        user: {
+          id: updated._id.toString(),
+          name: updated.name,
+          email: updated.email,
+          role: updated.role,
+          phone: updated.phone || '',
+          address: updated.address || '',
+        },
+      });
+    }
+
+    if (action === 'change_password' && req.method === 'POST') {
+      if (!req.user) return res.json({ success: false, error: 'Unauthorized' });
+      const { currentPassword, newPassword } = req.body;
+      if (!currentPassword || !newPassword || newPassword.length < 6) {
+        return res.json({ success: false, error: 'New password must be at least 6 characters.' });
+      }
+      const user = await User.findById(req.user.id);
+      const ok = await bcrypt.compare(currentPassword, user.password);
+      if (!ok) return res.json({ success: false, error: 'Current password is incorrect.' });
+      user.password = await bcrypt.hash(newPassword, 10);
+      await user.save();
+      await logActivity(req.user.id, 'password_change', 'Changed account password');
+      return res.json({ success: true });
+    }
+
+    if (action === 'forgot_password' && req.method === 'POST') {
+      const email = (req.body.email || '').trim().toLowerCase();
+      const user = await User.findOne({ email });
+      if (!user) return res.json({ success: false, error: 'No account found with that email.' });
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      user.reset_code = code;
+      user.reset_expires = new Date(Date.now() + 15 * 60 * 1000);
+      await user.save();
+      return res.json({ success: true, demo_code: code });
+    }
+
+    if (action === 'reset_password' && req.method === 'POST') {
+      const email = (req.body.email || '').trim().toLowerCase();
+      const code = String(req.body.code || '').trim();
+      const newPassword = req.body.newPassword || '';
+      if (newPassword.length < 6) {
+        return res.json({ success: false, error: 'Password must be at least 6 characters.' });
+      }
+      const user = await User.findOne({ email });
+      if (!user || !user.reset_code || user.reset_code !== code) {
+        return res.json({ success: false, error: 'Invalid verification code.' });
+      }
+      if (user.reset_expires && user.reset_expires < new Date()) {
+        return res.json({ success: false, error: 'Verification code has expired. Request a new one.' });
+      }
+      user.password = await bcrypt.hash(newPassword, 10);
+      user.reset_code = null;
+      user.reset_expires = null;
+      await user.save();
+      await logActivity(user._id, 'password_reset', 'Reset password via verification code');
+      return res.json({ success: true });
     }
 
     if (action === 'logout') {
@@ -375,20 +512,29 @@ app.all('/api/auth.php', async (req, res) => {
 app.get('/api/pets.php', async (req, res) => {
   try {
     const showAll = req.query.all === '1';
-    const filter = showAll ? {} : { status: 'available' };
-    const pets = await Pet.find(filter).sort({ created_at: -1 }).lean();
+    const onlyAdopted = req.query.adopted === '1';
+    const filter = onlyAdopted ? { status: 'adopted' } : showAll ? {} : { status: 'available' };
+    const pets = await Pet.find(filter).sort({ updated_at: -1, created_at: -1 }).lean();
     res.json(pets.map(serializeDoc));
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-app.post('/api/pets.php', upload.single('image'), async (req, res) => {
+app.post('/api/pets.php', uploadFields, async (req, res) => {
   try {
     if (!req.user) return res.json({ success: false, error: 'Please log in first.' });
 
     const action = req.query.action || req.body.action;
-    const uploadedImage = req.file ? `/uploads/${req.file.filename}` : null;
+    const mainFile = req.files?.image?.[0] || null;
+    const galleryFiles = req.files?.gallery || [];
+    const uploadedImage = getUploadedImageUrl(mainFile);
+    const uploadedGallery = galleryFiles.map(getUploadedImageUrl).filter(Boolean);
+
+    const toBool = (val, fallback = true) => {
+      if (val === undefined || val === null || val === '') return fallback;
+      return val === true || val === 'true' || val === '1';
+    };
 
     if (action === 'update' || req.body.id) {
       const pet = await Pet.findById(req.body.id);
@@ -397,6 +543,11 @@ app.post('/api/pets.php', upload.single('image'), async (req, res) => {
       pet.name = req.body.name ?? pet.name;
       pet.type = req.body.type ?? pet.type;
       pet.age = req.body.age ?? pet.age;
+      pet.gender = req.body.gender ?? pet.gender;
+      pet.size = req.body.size ?? pet.size;
+      pet.neutered = toBool(req.body.neutered, pet.neutered);
+      pet.good_with_kids = toBool(req.body.good_with_kids, pet.good_with_kids);
+      pet.good_with_pets = toBool(req.body.good_with_pets, pet.good_with_pets);
       pet.description = req.body.description ?? pet.description;
       pet.history = req.body.history ?? pet.history;
       pet.food_habit = req.body.food_habit ?? pet.food_habit;
@@ -404,17 +555,27 @@ app.post('/api/pets.php', upload.single('image'), async (req, res) => {
       pet.vaccine_status = req.body.vaccine_status ?? pet.vaccine_status;
       pet.status = req.body.status ?? pet.status;
       if (uploadedImage) pet.image = uploadedImage;
+      if (uploadedGallery.length > 0) {
+        pet.gallery = [pet.image, ...uploadedGallery].filter(Boolean);
+      }
 
       await pet.save();
       await logActivity(req.user.id, 'pet_update', `Updated pet profile: ${pet.name}`);
       return res.json({ success: true, pet: serializeDoc(pet) });
     }
 
+    const primaryImg = uploadedImage || req.body.image || '/images/dog_1.webp';
     const created = await Pet.create({
       name: req.body.name || 'Unnamed Pet',
       type: req.body.type || 'Dog',
       age: req.body.age || 'Unknown',
-      image: uploadedImage || req.body.image || '/images/dog_1.webp',
+      gender: req.body.gender || 'Unknown',
+      size: req.body.size || 'Medium',
+      neutered: toBool(req.body.neutered, true),
+      good_with_kids: toBool(req.body.good_with_kids, true),
+      good_with_pets: toBool(req.body.good_with_pets, true),
+      image: primaryImg,
+      gallery: [primaryImg, ...uploadedGallery].filter(Boolean),
       description: req.body.description || '',
       history: req.body.history || 'Submitted via Paws Shelter',
       food_habit: req.body.food_habit || 'Standard diet',
@@ -537,13 +698,22 @@ app.all('/api/adoptions.php', async (req, res) => {
         return res.json({ success: false, error: 'Unauthorized' });
       }
       const { id, pet_id } = req.body;
-      await Adoption.findByIdAndUpdate(id, { adoption_status: 'approved' });
+      const approved = await Adoption.findByIdAndUpdate(id, { adoption_status: 'approved' }, { new: true });
       await Adoption.updateMany(
         { pet_id, _id: { $ne: id }, adoption_status: 'pending' },
         { adoption_status: 'rejected' }
       );
       const pet = await Pet.findByIdAndUpdate(pet_id, { status: 'adopted' }, { new: true });
       await logActivity(req.user.id, 'adoption_approve', `Approved adoption for ${pet?.name || 'pet'}`);
+      if (approved) {
+        await createNotification(
+          approved.user_id,
+          'Adoption Approved! 🎉',
+          `Congratulations! Your adoption application for ${pet?.name || 'your pet'} has been approved.`,
+          'adoption',
+          '/dashboard'
+        );
+      }
       return res.json({ success: true });
     }
 
@@ -551,8 +721,21 @@ app.all('/api/adoptions.php', async (req, res) => {
       if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
         return res.json({ success: false, error: 'Unauthorized' });
       }
-      await Adoption.findByIdAndUpdate(req.body.id, { adoption_status: 'rejected' });
+      const rejected = await Adoption.findByIdAndUpdate(
+        req.body.id,
+        { adoption_status: 'rejected' },
+        { new: true }
+      ).populate('pet_id', 'name');
       await logActivity(req.user.id, 'adoption_reject', `Rejected adoption request #${req.body.id}`);
+      if (rejected) {
+        await createNotification(
+          rejected.user_id,
+          'Adoption Update',
+          `Your adoption application for ${rejected.pet_id?.name || 'the pet'} was not selected this time.`,
+          'adoption',
+          '/dashboard'
+        );
+      }
       return res.json({ success: true });
     }
 
@@ -734,17 +917,170 @@ app.all('/api/misc.php', upload.single('image'), async (req, res) => {
       }
     }
 
+    // --- FAVORITES ---
+    if (type === 'favorites') {
+      if (!req.user) return res.json({ success: false, favorites: [] });
+      if (req.method === 'GET') {
+        const user = await User.findById(req.user.id).populate('favorites').lean();
+        const favPets = (user?.favorites || []).map(serializeDoc);
+        return res.json({ success: true, favorites: favPets.map((p) => p.id), pets: favPets });
+      }
+      if (req.method === 'POST') {
+        const petId = req.body.pet_id;
+        const user = await User.findById(req.user.id);
+        if (!user) return res.json({ success: false, error: 'User not found' });
+        const exists = user.favorites.some((fid) => fid.toString() === String(petId));
+        if (exists) {
+          user.favorites = user.favorites.filter((fid) => fid.toString() !== String(petId));
+        } else {
+          user.favorites.push(petId);
+        }
+        await user.save();
+        return res.json({
+          success: true,
+          favorited: !exists,
+          favorites: user.favorites.map((f) => f.toString()),
+        });
+      }
+    }
+
+    // --- MEET-AND-GREET VISITS ---
+    if (type === 'visits') {
+      if (!req.user) return res.json([]);
+      if (req.method === 'GET') {
+        const isStaff = req.user.role === 'admin' || req.user.role === 'volunteer';
+        const filter = isStaff ? {} : { user_id: req.user.id };
+        const visits = await Visit.find(filter)
+          .populate('user_id', 'name email')
+          .populate('pet_id', 'name type image')
+          .sort({ created_at: -1 })
+          .lean();
+        return res.json(
+          visits.map((v) => ({
+            id: v._id.toString(),
+            user_name: v.user_id?.name || 'User',
+            email: v.user_id?.email || '',
+            pet_id: v.pet_id?._id?.toString?.() || '',
+            pet_name: v.pet_id?.name || 'Pet',
+            pet_type: v.pet_id?.type || '',
+            visit_date: v.visit_date,
+            visit_time: v.visit_time,
+            notes: v.notes,
+            status: v.status,
+            created_at: v.created_at,
+          }))
+        );
+      }
+
+      if (action === 'book' && req.method === 'POST') {
+        const { pet_id, visit_date, visit_time, notes } = req.body;
+        if (!pet_id || !visit_date || !visit_time) {
+          return res.json({ success: false, error: 'Please choose a date and time slot.' });
+        }
+        const pet = await Pet.findById(pet_id);
+        if (!pet) return res.json({ success: false, error: 'Pet not found.' });
+        const visit = await Visit.create({
+          user_id: req.user.id,
+          pet_id,
+          visit_date,
+          visit_time,
+          notes: notes || '',
+          status: 'pending',
+        });
+        await logActivity(req.user.id, 'visit_book', `Scheduled visit for ${pet.name} on ${visit_date} at ${visit_time}`);
+        await notifyStaff(
+          'New Meet & Greet Request 📅',
+          `${req.user.name} requested to visit ${pet.name} on ${visit_date} (${visit_time}).`,
+          'visit',
+          '/admin/adoptions'
+        );
+        return res.json({ success: true, visit: serializeDoc(visit) });
+      }
+
+      if (action === 'update_status' && req.method === 'POST') {
+        if (req.user.role !== 'admin' && req.user.role !== 'volunteer') {
+          return res.json({ success: false, error: 'Unauthorized' });
+        }
+        const visit = await Visit.findByIdAndUpdate(
+          req.body.id,
+          { status: req.body.status },
+          { new: true }
+        ).populate('pet_id', 'name');
+        if (!visit) return res.json({ success: false, error: 'Visit not found' });
+        await logActivity(req.user.id, 'visit_update', `Marked visit for ${visit.pet_id?.name || 'pet'} as ${visit.status}`);
+        await createNotification(
+          visit.user_id,
+          `Visit ${visit.status.toUpperCase()} 📅`,
+          `Your meet & greet for ${visit.pet_id?.name || 'your pet'} on ${visit.visit_date} is now ${visit.status}.`,
+          'visit',
+          '/dashboard'
+        );
+        return res.json({ success: true });
+      }
+    }
+
+    // --- IN-APP NOTIFICATIONS ---
+    if (type === 'notifications') {
+      if (!req.user) return res.json({ notifications: [], unread_count: 0 });
+      if (req.method === 'GET') {
+        const list = await Notification.find({ user_id: req.user.id })
+          .sort({ created_at: -1 })
+          .limit(30)
+          .lean();
+        const unreadCount = list.filter((n) => !n.is_read).length;
+        return res.json({ notifications: list.map(serializeDoc), unread_count: unreadCount });
+      }
+      if (action === 'mark_read' && req.method === 'POST') {
+        if (req.body.id) {
+          await Notification.findOneAndUpdate({ _id: req.body.id, user_id: req.user.id }, { is_read: true });
+        } else {
+          await Notification.updateMany({ user_id: req.user.id, is_read: false }, { is_read: true });
+        }
+        return res.json({ success: true });
+      }
+    }
+
+    // --- MY RESCUES (USER TRACKER) ---
+    if (type === 'my_rescues') {
+      if (!req.user) return res.json([]);
+      const list = await Rescue.find({ user_id: req.user.id }).sort({ report_date: -1 }).lean();
+      return res.json(list.map(serializeDoc));
+    }
+
     // --- RESCUES ---
     if (type === 'rescue') {
       if (req.method === 'GET') {
         if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
           return res.json([]);
         }
-        const rescues = await Rescue.find({ status: 'reported' }).sort({ report_date: -1 }).lean();
+        const rescues = await Rescue.find({ status: { $in: ['reported', 'in_progress'] } })
+          .sort({ report_date: -1 })
+          .lean();
         return res.json(rescues.map(serializeDoc));
       }
 
       if (req.method === 'POST') {
+        if (action === 'in_progress') {
+          if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
+            return res.json({ success: false, error: 'Unauthorized' });
+          }
+          const rescue = await Rescue.findByIdAndUpdate(
+            req.body.id,
+            { status: 'in_progress' },
+            { new: true }
+          );
+          if (!rescue) return res.json({ success: false, error: 'Rescue report not found.' });
+          await logActivity(req.user.id, 'rescue_dispatch', `Rescue team dispatched for ${rescue.name}`);
+          await createNotification(
+            rescue.user_id,
+            'Rescue Team Dispatched 🚐',
+            `Our team is on the way to rescue ${rescue.name} at ${rescue.location}.`,
+            'rescue',
+            '/dashboard'
+          );
+          return res.json({ success: true, message: 'Marked as In Progress & reporter notified!' });
+        }
+
         if (action === 'approve') {
           if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
             return res.json({ success: false, error: 'Unauthorized' });
@@ -760,6 +1096,7 @@ app.all('/api/misc.php', upload.single('image'), async (req, res) => {
             type: rescue.type || 'Animal',
             age: 'Unknown',
             image: rescue.image || '/images/dog_1.webp',
+            gallery: [rescue.image || '/images/dog_1.webp'],
             description: rescue.description || 'Recently rescued and now safe at Paws Shelter.',
             history: `Rescued from ${rescue.location}`,
             food_habit: 'Shelter care diet',
@@ -769,6 +1106,13 @@ app.all('/api/misc.php', upload.single('image'), async (req, res) => {
             added_by: req.user.id,
           });
           await logActivity(req.user.id, 'rescue_approve', `Approved rescue & created pet profile: ${createdPet.name}`);
+          await createNotification(
+            rescue.user_id,
+            'Rescue Completed! 🐾',
+            `${createdPet.name} has been safely rescued and added to our shelter catalog!`,
+            'rescue',
+            '/adopt'
+          );
           return res.json({ success: true, message: 'Rescue approved and pet profile created!' });
         }
 
@@ -776,14 +1120,23 @@ app.all('/api/misc.php', upload.single('image'), async (req, res) => {
           if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'volunteer')) {
             return res.json({ success: false, error: 'Unauthorized' });
           }
-          await Rescue.findByIdAndDelete(req.body.id);
+          const rescue = await Rescue.findByIdAndUpdate(req.body.id, { status: 'rejected' }, { new: true });
           await logActivity(req.user.id, 'rescue_reject', `Dismissed rescue report #${req.body.id}`);
+          if (rescue) {
+            await createNotification(
+              rescue.user_id,
+              'Rescue Report Update',
+              `Your rescue report for ${rescue.name} was closed by shelter staff.`,
+              'rescue',
+              '/dashboard'
+            );
+          }
           return res.json({ success: true, message: 'Rescue report dismissed.' });
         }
 
         // Report new rescue
         if (!req.user) return res.json({ success: false, error: 'Please log in to report a rescue.' });
-        const uploadedImage = req.file ? `/uploads/${req.file.filename}` : '/images/dog_1.webp';
+        const uploadedImage = getUploadedImageUrl(req.file) || '/images/dog_1.webp';
         const created = await Rescue.create({
           user_id: req.user.id,
           reporter_name: req.body.reporter_name || req.user.name,
@@ -797,6 +1150,12 @@ app.all('/api/misc.php', upload.single('image'), async (req, res) => {
           status: 'reported',
         });
         await logActivity(req.user.id, 'rescue_report', `Reported rescue: ${created.name} at ${created.location}`);
+        await notifyStaff(
+          'Urgent Rescue Alert 🚑',
+          `${req.user.name} reported ${created.name} (${created.type}) at ${created.location}.`,
+          'rescue',
+          '/admin/rescues'
+        );
         return res.json({ success: true, rescue: serializeDoc(created) });
       }
     }
@@ -958,6 +1317,14 @@ app.all('/api/messages.php', async (req, res) => {
         is_read: false,
       });
 
+      await createNotification(
+        receiver_id,
+        `New message from ${req.user.name} 💬`,
+        text.length > 70 ? `${text.slice(0, 70)}...` : text,
+        'chat',
+        ''
+      );
+
       let autoReplySent = false;
       if (req.user.role === 'user') {
         await Message.create({
@@ -991,28 +1358,47 @@ app.all('/api/messages.php', async (req, res) => {
 });
 
 // ==========================================
-// START SERVER
+// START SERVER / SERVERLESS EXPORT
 // ==========================================
-async function start() {
-  await connectDB();
-  await seedDatabaseIfEmpty();
+let initPromise = null;
 
-  app.listen(PORT, '127.0.0.1', () => {
-    console.log(`[Server] Paws Shelter MongoDB API listening at http://localhost:${PORT}`);
-  });
+export async function ensureConnected() {
+  if (mongoose.connection.readyState === 1) return;
+  if (!initPromise) {
+    initPromise = (async () => {
+      await connectDB();
+      await seedDatabaseIfEmpty();
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  await initPromise;
 }
 
-process.on('SIGINT', async () => {
-  await stopDB();
-  process.exit(0);
-});
+export default app;
 
-process.on('SIGTERM', async () => {
-  await stopDB();
-  process.exit(0);
-});
+const isMainModule = !IS_VERCEL && process.argv[1] && path.resolve(process.argv[1]) === __filename;
 
-start().catch((err) => {
-  console.error('[Server] Fatal startup error:', err);
-  process.exit(1);
-});
+if (isMainModule) {
+  ensureConnected()
+    .then(() => {
+      app.listen(PORT, '127.0.0.1', () => {
+        console.log(`[Server] Paws Shelter MongoDB API listening at http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('[Server] Fatal startup error:', err);
+      process.exit(1);
+    });
+
+  process.on('SIGINT', async () => {
+    await stopDB();
+    process.exit(0);
+  });
+
+  process.on('SIGTERM', async () => {
+    await stopDB();
+    process.exit(0);
+  });
+}

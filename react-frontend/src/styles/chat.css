@@ -3,10 +3,10 @@
    ========================================== */
 .chat-widget-btn {
   position: fixed;
-  bottom: 30px;
-  right: 30px;
-  width: 62px;
-  height: 62px;
+  bottom: 22px;
+  right: 22px;
+  width: 56px;
+  height: 56px;
   background: var(--primary-gradient);
   border-radius: 50%;
   border: none;
@@ -48,10 +48,10 @@
 
 .chat-box {
   position: fixed;
-  bottom: 105px;
-  right: 30px;
-  width: 360px;
-  height: 510px;
+  bottom: 90px;
+  right: 22px;
+  width: min(360px, calc(100vw - 24px));
+  height: min(460px, calc(100vh - 110px));
   background: #ffffff;
   border-radius: 20px;
   box-shadow: 0 18px 55px rgba(0, 0, 0, 0.22);

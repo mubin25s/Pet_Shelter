@@ -12,6 +12,11 @@ const EMPTY_FORM = {
   name: '',
   type: 'Dog',
   age: '',
+  gender: 'Male',
+  size: 'Medium',
+  neutered: true,
+  good_with_kids: true,
+  good_with_pets: true,
   health_status: 'green',
   vaccine_status: 'Fully Vaccinated',
   status: 'available',
@@ -26,6 +31,7 @@ export default function AdminPetsPage() {
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(EMPTY_FORM);
   const [imageFile, setImageFile] = useState(null);
+  const [galleryFiles, setGalleryFiles] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [warmModal, setWarmModal] = useState(null);
@@ -46,6 +52,7 @@ export default function AdminPetsPage() {
   const openAdd = () => {
     setForm(EMPTY_FORM);
     setImageFile(null);
+    setGalleryFiles([]);
     setShowForm(true);
   };
 
@@ -55,6 +62,11 @@ export default function AdminPetsPage() {
       name: pet.name || '',
       type: pet.type || 'Dog',
       age: pet.age || '',
+      gender: pet.gender || 'Unknown',
+      size: pet.size || 'Medium',
+      neutered: pet.neutered ?? true,
+      good_with_kids: pet.good_with_kids ?? true,
+      good_with_pets: pet.good_with_pets ?? true,
       health_status: pet.health_status || 'green',
       vaccine_status: pet.vaccine_status || 'Fully Vaccinated',
       status: pet.status || 'available',
@@ -63,6 +75,7 @@ export default function AdminPetsPage() {
       description: pet.description || '',
     });
     setImageFile(null);
+    setGalleryFiles([]);
     setShowForm(true);
   };
 
@@ -76,6 +89,11 @@ export default function AdminPetsPage() {
     fd.append('name', form.name);
     fd.append('type', form.type);
     fd.append('age', form.age);
+    fd.append('gender', form.gender);
+    fd.append('size', form.size);
+    fd.append('neutered', String(form.neutered));
+    fd.append('good_with_kids', String(form.good_with_kids));
+    fd.append('good_with_pets', String(form.good_with_pets));
     fd.append('health_status', form.health_status);
     fd.append('vaccine_status', form.vaccine_status);
     fd.append('status', form.status);
@@ -83,6 +101,9 @@ export default function AdminPetsPage() {
     fd.append('history', form.history);
     fd.append('description', form.description);
     if (imageFile) fd.append('image', imageFile);
+    for (const file of galleryFiles) {
+      fd.append('gallery', file);
+    }
 
     const res = await apiCall('pets.php', 'POST', fd);
     if (res && res.success) {
@@ -127,7 +148,7 @@ export default function AdminPetsPage() {
                 <tr>
                   <th>Photo</th>
                   <th>Name</th>
-                  <th>Type</th>
+                  <th>Details</th>
                   <th>Health</th>
                   <th>Status</th>
                   <th>Actions</th>
@@ -145,7 +166,7 @@ export default function AdminPetsPage() {
                       />
                     </td>
                     <td style={{ fontWeight: 700 }}>{pet.name}</td>
-                    <td>{pet.type}</td>
+                    <td>{pet.type} • {pet.gender || 'Unknown'} • {pet.size || 'Medium'}</td>
                     <td><StatusBadge status={pet.health_status} /></td>
                     <td>
                       <span className={`status-badge ${pet.status === 'available' ? 'badge-blue' : 'badge-green'}`}>
@@ -171,7 +192,7 @@ export default function AdminPetsPage() {
         <div className="modal-overlay" onClick={() => setShowForm(false)}>
           <div
             className="modal-content"
-            style={{ maxWidth: 600, textAlign: 'left', maxHeight: '90vh', overflowY: 'auto' }}
+            style={{ maxWidth: 640, textAlign: 'left', maxHeight: '90vh', overflowY: 'auto' }}
             onClick={e => e.stopPropagation()}
           >
             <h3 style={{ color: 'var(--primary)', marginBottom: 18 }}>
@@ -190,6 +211,22 @@ export default function AdminPetsPage() {
                 <div className="form-group">
                   <label>Age</label>
                   <input value={form.age} onChange={e => setForm({ ...form, age: e.target.value })} placeholder="e.g. 2 years" />
+                </div>
+                <div className="form-group">
+                  <label>Gender</label>
+                  <select value={form.gender} onChange={e => setForm({ ...form, gender: e.target.value })}>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Unknown">Unknown</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Size</label>
+                  <select value={form.size} onChange={e => setForm({ ...form, size: e.target.value })}>
+                    <option value="Small">Small</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Large">Large</option>
+                  </select>
                 </div>
                 <div className="form-group">
                   <label>Health Status</label>
@@ -216,9 +253,30 @@ export default function AdminPetsPage() {
                 </div>
               </div>
 
-              <div className="form-group">
-                <label>Photo {form.id ? '(Optional to replace)' : ''}</label>
-                <input type="file" accept="image/*" onChange={e => setImageFile(e.target.files?.[0] || null)} />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 14, fontSize: '0.9rem' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={form.neutered} onChange={e => setForm({ ...form, neutered: e.target.checked })} />
+                  Spayed / Neutered
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={form.good_with_kids} onChange={e => setForm({ ...form, good_with_kids: e.target.checked })} />
+                  Good with Kids
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={form.good_with_pets} onChange={e => setForm({ ...form, good_with_pets: e.target.checked })} />
+                  Good with Other Pets
+                </label>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group">
+                  <label>Primary Photo {form.id ? '(Optional)' : ''}</label>
+                  <input type="file" accept="image/*" onChange={e => setImageFile(e.target.files?.[0] || null)} />
+                </div>
+                <div className="form-group">
+                  <label>Extra Gallery Photos (Up to 4)</label>
+                  <input type="file" accept="image/*" multiple onChange={e => setGalleryFiles(Array.from(e.target.files || []).slice(0, 4))} />
+                </div>
               </div>
 
               <div className="form-group">
@@ -228,7 +286,7 @@ export default function AdminPetsPage() {
 
               <div className="form-group">
                 <label>Description</label>
-                <textarea rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
+                <textarea rows={2} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
               </div>
 
               <div style={{ display: 'flex', gap: 10 }}>

@@ -10,6 +10,11 @@ const userSchema = new Schema(
     role: { type: String, enum: ['user', 'volunteer', 'admin'], default: 'user' },
     age: { type: Number, default: 0 },
     gender: { type: String, default: 'Not Specified' },
+    phone: { type: String, default: '' },
+    address: { type: String, default: '' },
+    favorites: [{ type: Schema.Types.ObjectId, ref: 'Pet' }],
+    reset_code: { type: String, default: null },
+    reset_expires: { type: Date, default: null },
   },
   { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
 );
@@ -19,7 +24,13 @@ const petSchema = new Schema(
     name: { type: String, required: true, trim: true },
     type: { type: String, required: true, trim: true },
     age: { type: String, default: 'Unknown' },
+    gender: { type: String, enum: ['Male', 'Female', 'Unknown'], default: 'Unknown' },
+    size: { type: String, enum: ['Small', 'Medium', 'Large'], default: 'Medium' },
+    neutered: { type: Boolean, default: true },
+    good_with_kids: { type: Boolean, default: true },
+    good_with_pets: { type: Boolean, default: true },
     image: { type: String, default: '/images/dog_1.webp' },
+    gallery: [{ type: String }],
     description: { type: String, default: '' },
     history: { type: String, default: '' },
     food_habit: { type: String, default: '' },
@@ -43,6 +54,18 @@ const adoptionSchema = new Schema(
   { timestamps: { createdAt: 'submission_date', updatedAt: 'updated_at' } }
 );
 
+const visitSchema = new Schema(
+  {
+    user_id: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    pet_id: { type: Schema.Types.ObjectId, ref: 'Pet', required: true },
+    visit_date: { type: String, required: true },
+    visit_time: { type: String, required: true },
+    notes: { type: String, default: '' },
+    status: { type: String, enum: ['pending', 'approved', 'completed', 'cancelled'], default: 'pending' },
+  },
+  { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
+);
+
 const rescueSchema = new Schema(
   {
     user_id: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -54,7 +77,7 @@ const rescueSchema = new Schema(
     location: { type: String, required: true },
     description: { type: String, default: '' },
     condition_desc: { type: String, default: '' },
-    status: { type: String, enum: ['reported', 'rescued', 'rejected'], default: 'reported' },
+    status: { type: String, enum: ['reported', 'in_progress', 'rescued', 'rejected'], default: 'reported' },
   },
   { timestamps: { createdAt: 'report_date', updatedAt: 'updated_at' } }
 );
@@ -111,6 +134,18 @@ const messageSchema = new Schema(
   { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
 );
 
+const notificationSchema = new Schema(
+  {
+    user_id: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    title: { type: String, required: true },
+    message: { type: String, required: true },
+    type: { type: String, enum: ['adoption', 'visit', 'rescue', 'chat', 'system'], default: 'system' },
+    link: { type: String, default: '' },
+    is_read: { type: Boolean, default: false },
+  },
+  { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
+);
+
 const activityLogSchema = new Schema(
   {
     user_id: { type: Schema.Types.ObjectId, ref: 'User', default: null },
@@ -123,10 +158,12 @@ const activityLogSchema = new Schema(
 export const User = mongoose.model('User', userSchema);
 export const Pet = mongoose.model('Pet', petSchema);
 export const Adoption = mongoose.model('Adoption', adoptionSchema);
+export const Visit = mongoose.model('Visit', visitSchema);
 export const Rescue = mongoose.model('Rescue', rescueSchema);
 export const Donation = mongoose.model('Donation', donationSchema);
 export const Expense = mongoose.model('Expense', expenseSchema);
 export const PaymentMethod = mongoose.model('PaymentMethod', paymentMethodSchema);
 export const Setting = mongoose.model('Setting', settingSchema);
 export const Message = mongoose.model('Message', messageSchema);
+export const Notification = mongoose.model('Notification', notificationSchema);
 export const ActivityLog = mongoose.model('ActivityLog', activityLogSchema);

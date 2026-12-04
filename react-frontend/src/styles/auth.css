@@ -3,15 +3,15 @@
    ========================================== */
 .auth-portal-switcher {
   max-width: 420px;
-  margin: 0 auto 24px;
+  margin: 0 auto 14px;
 }
 
 .auth-slider-shell {
   position: relative;
   width: 100%;
   max-width: 860px;
-  min-height: 560px;
-  margin: 12px auto 30px;
+  min-height: 480px;
+  margin: 0 auto 12px;
   background: var(--white);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -24,7 +24,7 @@
   top: 0;
   height: 100%;
   width: 50%;
-  padding: 40px 38px;
+  padding: 28px 32px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -107,7 +107,7 @@
 .auth-overlay-side {
   width: 50%;
   height: 100%;
-  padding: 44px 36px;
+  padding: 32px 28px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -194,6 +194,87 @@
 
 .auth-form-panel .form-group input {
   padding: 11px 14px;
+}
+
+/* ==========================================
+   STAFF PORTAL SLIDING SWITCHER & CARD
+   ========================================== */
+.staff-login-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #f0f0f0;
+  border-radius: 15px;
+  padding: 5px;
+  margin-bottom: 10px;
+}
+
+.staff-tab-pill {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: calc(50% - 5px);
+  height: calc(100% - 10px);
+  background: var(--white);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transition: transform 0.38s cubic-bezier(0.34, 1.45, 0.64, 1);
+  z-index: 1;
+}
+
+.staff-login-tabs.volunteer-active .staff-tab-pill {
+  transform: translateX(100%);
+}
+
+.staff-login-tabs .tab-btn {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  box-shadow: none;
+}
+
+.staff-slider-card {
+  max-width: 460px;
+  margin: 12px auto 20px;
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  overflow: hidden;
+}
+
+.staff-slider-track {
+  display: flex;
+  width: 200%;
+  transition: transform 0.52s cubic-bezier(0.65, 0, 0.35, 1);
+  transform: translateX(0);
+}
+
+.staff-slider-card.volunteer-active .staff-slider-track {
+  transform: translateX(-50%);
+}
+
+.staff-slider-pane {
+  width: 50%;
+  padding: 30px 34px;
+  transition: opacity 0.35s ease, transform 0.52s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.staff-slider-card:not(.volunteer-active) .staff-pane-volunteer {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.staff-slider-card.volunteer-active .staff-pane-admin {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.staff-slider-pane h2 {
+  font-size: 1.7rem;
+  margin-bottom: 18px;
+  text-align: center;
+  color: var(--text);
 }
 
 /* Mobile Responsive Sliding Track */

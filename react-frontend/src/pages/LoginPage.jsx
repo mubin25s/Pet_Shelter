@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { apiCall } from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import WarmModal from '../components/WarmModal';
 import '../styles/auth.css';
-
-const ADMIN_PASSKEY = '10017';
 
 export default function LoginPage({ initialMode = 'login' }) {
   const { refreshSession } = useAuth();
@@ -16,6 +15,7 @@ export default function LoginPage({ initialMode = 'login' }) {
   const [staffUnlocked, setStaffUnlocked] = useState(false);
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [secCode, setSecCode] = useState('');
+  const [keyBusy, setKeyBusy] = useState(false);
 
   // Sliding user auth mode: false = Sign In, true = Register
   const [isRegisterMode, setIsRegisterMode] = useState(initialMode === 'register');
@@ -34,6 +34,16 @@ export default function LoginPage({ initialMode = 'login' }) {
   const [regConfirm, setRegConfirm] = useState('');
   const [regError, setRegError] = useState('');
   const [regBusy, setRegBusy] = useState(false);
+
+  // Forgot Password modal state (in-website only)
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotStep, setForgotStep] = useState(1);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotCode, setForgotCode] = useState('');
+  const [forgotNewPass, setForgotNewPass] = useState('');
+  const [demoCodeHint, setDemoCodeHint] = useState('');
+  const [forgotError, setForgotError] = useState('');
+  const [forgotBusy, setForgotBusy] = useState(false);
 
   const [warmModal, setWarmModal] = useState(null);
 
@@ -64,9 +74,13 @@ export default function LoginPage({ initialMode = 'login' }) {
     setIsRegisterMode(toRegister);
   };
 
-  const verifyCode = (e) => {
+  const verifyCode = async (e) => {
     e.preventDefault();
-    if (secCode.trim() === ADMIN_PASSKEY) {
+    setKeyBusy(true);
+    const res = await apiCall('auth.php?action=verify_staff_key', 'POST', { code: secCode.trim() });
+    setKeyBusy(false);
+
+    if (res && res.success) {
       setStaffUnlocked(true);
       setShowKeyModal(false);
       setRoleTab('admin');
@@ -74,7 +88,7 @@ export default function LoginPage({ initialMode = 'login' }) {
     } else {
       setWarmModal({
         title: 'Access Denied',
-        message: 'Incorrect 5-digit Security Code. (Staff code: 10017)',
+        message: res?.error || 'Incorrect 5-digit Security Code.',
         icon: '⛔',
       });
     }
@@ -187,6 +201,53 @@ export default function LoginPage({ initialMode = 'login' }) {
     }
   };
 
+  const openForgotModal = () => {
+    setForgotStep(1);
+    setForgotEmail(email || '');
+    setForgotCode('');
+    setForgotNewPass('');
+    setDemoCodeHint('');
+    setForgotError('');
+    setShowForgotModal(true);
+  };
+
+  const handleRequestReset = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+    setForgotBusy(true);
+    const res = await apiCall('auth.php?action=forgot_password', 'POST', { email: forgotEmail });
+    setForgotBusy(false);
+    if (res && res.success) {
+      setDemoCodeHint(res.demo_code || '');
+      setForgotStep(2);
+    } else {
+      setForgotError(res?.error || 'Could not generate reset code.');
+    }
+  };
+
+  const handleConfirmReset = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+    setForgotBusy(true);
+    const res = await apiCall('auth.php?action=reset_password', 'POST', {
+      email: forgotEmail,
+      code: forgotCode,
+      newPassword: forgotNewPass,
+    });
+    setForgotBusy(false);
+    if (res && res.success) {
+      setShowForgotModal(false);
+      setEmail(forgotEmail);
+      setWarmModal({
+        title: 'Password Updated! 🔐',
+        message: 'Your password has been reset. You can now sign in with your new password.',
+        icon: '✅',
+      });
+    } else {
+      setForgotError(res?.error || 'Reset failed.');
+    }
+  };
+
   return (
     <div className="page-wrapper fade-in">
       <div className="container">
@@ -211,7 +272,8 @@ export default function LoginPage({ initialMode = 'login' }) {
             </div>
           ) : (
             <div>
-              <div className="login-tabs" style={{ marginBottom: 10 }}>
+              <div className={`staff-login-tabs ${roleTab === 'volunteer' ? 'volunteer-active' : ''}`}>
+                <span className="staff-tab-pill" aria-hidden="true" />
                 <button
                   type="button"
                   className={`tab-btn ${roleTab === 'admin' ? 'active' : ''}`}
@@ -247,7 +309,6 @@ export default function LoginPage({ initialMode = 'login' }) {
         {/* USER MODE: SLIDING LOGIN / REGISTER CARD */}
         {!staffUnlocked ? (
           <div className={`auth-slider-shell ${isRegisterMode ? 'register-active' : ''}`}>
-            {/* Mobile-only tab bar */}
             <div className="auth-mobile-switch">
               <div className="login-tabs" style={{ width: '100%', marginBottom: 0 }}>
                 <button
@@ -302,7 +363,7 @@ export default function LoginPage({ initialMode = 'login' }) {
                   />
                 </div>
 
-                <div className="form-group">
+                <div className="form-group" style={{ marginBottom: 8 }}>
                   <label htmlFor="login-password">Password</label>
                   <input
                     id="login-password"
@@ -313,6 +374,16 @@ export default function LoginPage({ initialMode = 'login' }) {
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                   />
+                </div>
+
+                <div style={{ textAlign: 'right', marginBottom: 14 }}>
+                  <button
+                    type="button"
+                    onClick={openForgotModal}
+                    style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: '0.84rem', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    Forgot Password?
+                  </button>
                 </div>
 
                 <button type="submit" className="btn btn-primary btn-full" disabled={loginBusy}>
@@ -442,62 +513,103 @@ export default function LoginPage({ initialMode = 'login' }) {
             </div>
           </div>
         ) : (
-          /* STAFF MODE: ADMIN / VOLUNTEER LOGIN CARD */
-          <div className="auth-container" style={{ marginTop: 12 }}>
-            <h2>
-              {roleTab === 'admin' ? 'Admin Portal 🔒' : 'Volunteer Portal 🤝'}
-            </h2>
-
-            {loginError && <div className="error-msg">{loginError}</div>}
-
-            <form onSubmit={handleLoginSubmit}>
-              <div className="form-group">
-                <label htmlFor="staff-email">Staff Email</label>
-                <input
-                  id="staff-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  placeholder="staff@paws.com"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                />
+          /* STAFF MODE: SLIDING ADMIN / VOLUNTEER LOGIN CARD */
+          <div className={`staff-slider-card ${roleTab === 'volunteer' ? 'volunteer-active' : ''}`}>
+            <div className="staff-slider-track">
+              <div className="staff-slider-pane staff-pane-admin">
+                <h2>Admin Portal 🔒</h2>
+                {loginError && roleTab === 'admin' && <div className="error-msg">{loginError}</div>}
+                <form onSubmit={handleLoginSubmit}>
+                  <div className="form-group">
+                    <label htmlFor="admin-email">Admin Email</label>
+                    <input
+                      id="admin-email"
+                      type="email"
+                      autoComplete="email"
+                      required={roleTab === 'admin'}
+                      placeholder="admin@paws.com"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="admin-password">Password</label>
+                    <input
+                      id="admin-password"
+                      type="password"
+                      autoComplete="current-password"
+                      required={roleTab === 'admin'}
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-full" disabled={loginBusy}>
+                    {loginBusy ? 'Signing In...' : 'Sign In as Admin'}
+                  </button>
+                </form>
+                <div className="auth-demo-box">
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('admin')}>
+                      Fill Admin
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('volunteer')}>
+                      Fill Volunteer
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="staff-password">Password</label>
-                <input
-                  id="staff-password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                />
-              </div>
-
-              <button type="submit" className="btn btn-primary btn-full" disabled={loginBusy}>
-                {loginBusy ? 'Signing In...' : 'Sign In to Staff Portal'}
-              </button>
-            </form>
-
-            <div className="auth-demo-box">
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('admin')}>
-                  Fill Admin
-                </button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('volunteer')}>
-                  Fill Volunteer
-                </button>
+              <div className="staff-slider-pane staff-pane-volunteer">
+                <h2>Volunteer Portal 🤝</h2>
+                {loginError && roleTab === 'volunteer' && <div className="error-msg">{loginError}</div>}
+                <form onSubmit={handleLoginSubmit}>
+                  <div className="form-group">
+                    <label htmlFor="volunteer-email">Volunteer Email</label>
+                    <input
+                      id="volunteer-email"
+                      type="email"
+                      autoComplete="email"
+                      required={roleTab === 'volunteer'}
+                      placeholder="volunteer@paws.com"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="volunteer-password">Password</label>
+                    <input
+                      id="volunteer-password"
+                      type="password"
+                      autoComplete="current-password"
+                      required={roleTab === 'volunteer'}
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-full" disabled={loginBusy}>
+                    {loginBusy ? 'Signing In...' : 'Sign In as Volunteer'}
+                  </button>
+                </form>
+                <div className="auth-demo-box">
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('admin')}>
+                      Fill Admin
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('volunteer')}>
+                      Fill Volunteer
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Security Key Modal */}
-      {showKeyModal && (
+      {/* Security Key Modal (Portaled, server-side verified) */}
+      {showKeyModal && createPortal(
         <div className="modal-overlay" onClick={() => setShowKeyModal(false)}>
           <div className="modal-content" style={{ maxWidth: 340 }} onClick={e => e.stopPropagation()}>
             <h3 style={{ marginBottom: 8, color: 'var(--primary)' }}>🔐 Staff Access</h3>
@@ -523,19 +635,91 @@ export default function LoginPage({ initialMode = 'login' }) {
                   marginBottom: 14,
                 }}
               />
-              <button type="submit" className="btn btn-primary btn-full" style={{ marginBottom: 8 }}>
-                Verify Code
+              <button type="submit" className="btn btn-primary btn-full" style={{ marginBottom: 8 }} disabled={keyBusy}>
+                {keyBusy ? 'Verifying...' : 'Verify Code'}
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-full"
-                onClick={() => setShowKeyModal(false)}
-              >
+              <button type="button" className="btn btn-ghost btn-full" onClick={() => setShowKeyModal(false)}>
                 Cancel
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Forgot Password Modal (Portaled, in-website) */}
+      {showForgotModal && createPortal(
+        <div className="modal-overlay" onClick={() => setShowForgotModal(false)}>
+          <div className="modal-content" style={{ maxWidth: 420, textAlign: 'left' }} onClick={e => e.stopPropagation()}>
+            <h3 style={{ color: 'var(--primary)', marginBottom: 8 }}>🔑 Reset Your Password</h3>
+            {forgotError && <div className="error-msg">{forgotError}</div>}
+
+            {forgotStep === 1 ? (
+              <form onSubmit={handleRequestReset}>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: 14 }}>
+                  Enter your registered email address to generate a 6-digit verification code.
+                </p>
+                <div className="form-group">
+                  <label>Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    value={forgotEmail}
+                    onChange={e => setForgotEmail(e.target.value)}
+                    placeholder="you@example.com"
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button type="button" className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setShowForgotModal(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={forgotBusy}>
+                    {forgotBusy ? 'Sending...' : 'Send Code'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleConfirmReset}>
+                {demoCodeHint && (
+                  <div className="success-msg" style={{ marginBottom: 14 }}>
+                    Verification Code: <strong>{demoCodeHint}</strong>
+                  </div>
+                )}
+                <div className="form-group">
+                  <label>6-Digit Verification Code</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    value={forgotCode}
+                    onChange={e => setForgotCode(e.target.value)}
+                    placeholder="123456"
+                  />
+                </div>
+                <div className="form-group">
+                  <label>New Password</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={forgotNewPass}
+                    onChange={e => setForgotNewPass(e.target.value)}
+                    placeholder="Min 6 characters"
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button type="button" className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setForgotStep(1)}>
+                    ← Back
+                  </button>
+                  <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={forgotBusy}>
+                    {forgotBusy ? 'Updating...' : 'Reset Password'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>,
+        document.body
       )}
 
       {warmModal && (

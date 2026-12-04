@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
 import Navbar from './components/Navbar';
 import ChatWidget from './components/ChatWidget';
 
@@ -53,9 +54,9 @@ function Footer() {
     <footer
       style={{
         textAlign: 'center',
-        padding: '28px 20px',
+        padding: '18px 20px',
         color: 'var(--text-muted)',
-        fontSize: '0.9rem',
+        fontSize: '0.88rem',
         borderTop: '1px solid rgba(0, 0, 0, 0.06)',
         background: 'rgba(255, 255, 255, 0.55)',
       }}
@@ -77,8 +78,9 @@ function ScrollToTop() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <ToastProvider>
+      <AuthProvider>
+        <BrowserRouter>
         <ScrollToTop />
         <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
           <Navbar />
@@ -214,5 +216,6 @@ export default function App() {
         </div>
       </BrowserRouter>
     </AuthProvider>
+    </ToastProvider>
   );
 }

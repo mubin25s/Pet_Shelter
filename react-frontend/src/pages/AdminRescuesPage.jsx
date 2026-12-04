@@ -29,9 +29,14 @@ export default function AdminRescuesPage() {
     if (res && res.success) {
       await loadRescues();
       setWarmModal({
-        title: action === 'approve' ? 'Rescue Approved! 🚑' : 'Report Dismissed',
+        title:
+          action === 'approve'
+            ? 'Rescue Completed! 🐾'
+            : action === 'in_progress'
+            ? 'Team Dispatched 🚐'
+            : 'Report Dismissed',
         message: res.message || 'Rescue status updated.',
-        icon: action === 'approve' ? '🐾' : '📋',
+        icon: action === 'approve' ? '🎉' : action === 'in_progress' ? '🚑' : '📋',
       });
     }
   };
@@ -66,7 +71,9 @@ export default function AdminRescuesPage() {
                 <div className="pet-card-body">
                   <div className="pet-card-header">
                     <span className="pet-card-name">{r.name || 'Stray Animal'}</span>
-                    <span className="status-badge badge-solid-yellow">Reported</span>
+                    <span className={`status-badge ${r.status === 'in_progress' ? 'badge-blue' : 'badge-solid-yellow'}`}>
+                      {r.status === 'in_progress' ? 'In Progress' : 'Reported'}
+                    </span>
                   </div>
                   <p className="pet-card-type">🐾 {r.type} • 📍 {r.location}</p>
                   <p style={{ fontSize: '0.88rem', color: '#555', marginBottom: 8 }}>{r.description}</p>
@@ -75,20 +82,30 @@ export default function AdminRescuesPage() {
                       <strong>Condition:</strong> {r.condition_desc}
                     </p>
                   )}
-                  <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
-                    <button
-                      className="btn btn-primary btn-sm"
-                      style={{ flex: 1 }}
-                      onClick={() => handleAction(r, 'approve')}
-                    >
-                      Approve &amp; Add Pet
-                    </button>
-                    <button
-                      className="btn btn-danger btn-sm"
-                      onClick={() => handleAction(r, 'reject')}
-                    >
-                      Dismiss
-                    </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 'auto' }}>
+                    {r.status !== 'in_progress' && (
+                      <button
+                        className="btn btn-secondary btn-sm btn-full"
+                        onClick={() => handleAction(r, 'in_progress')}
+                      >
+                        🚐 Mark In Progress
+                      </button>
+                    )}
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        className="btn btn-primary btn-sm"
+                        style={{ flex: 1 }}
+                        onClick={() => handleAction(r, 'approve')}
+                      >
+                        Approve &amp; Add Pet
+                      </button>
+                      <button
+                        className="btn btn-danger btn-sm"
+                        onClick={() => handleAction(r, 'reject')}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

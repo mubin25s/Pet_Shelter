@@ -91,7 +91,7 @@ export default function DonatePage() {
         </p>
 
         {shelterStats && (
-          <div className="dashboard-grid" style={{ marginTop: 10, marginBottom: 35 }}>
+          <div className="dashboard-grid" style={{ marginTop: 8, marginBottom: 24 }}>
             <div className="dashboard-card">
               <h3>Total Raised</h3>
               <div className="stat-num">${Number(shelterStats.total_donations).toFixed(2)}</div>
@@ -107,7 +107,7 @@ export default function DonatePage() {
           </div>
         )}
 
-        <div className="auth-container" style={{ maxWidth: 560, marginTop: 10 }}>
+        <div className="auth-container" style={{ maxWidth: 560, marginTop: 0 }}>
           <h2>Make a Donation</h2>
 
           <form onSubmit={startCheckout}>

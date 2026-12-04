@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm install --prefix react-frontend && npm install --omit=dev --prefix server",
+  "buildCommand": "npm run build --prefix react-frontend",
+  "outputDirectory": "react-frontend/dist",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 15,
+      "includeFiles": "server/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/db", "destination": "/api/index.js" },
+    { "source": "/((?!api/|assets/|images/|favicon\\.svg|icons\\.svg).*)", "destination": "/index.html" }
+  ]
+}

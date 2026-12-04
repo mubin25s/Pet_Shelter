@@ -48,14 +48,18 @@
   box-sizing: border-box;
 }
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
 
 body {
   font-family: 'Outfit', sans-serif;
   background-color: var(--bg);
   color: var(--text);
-  line-height: 1.7;
+  line-height: 1.6;
   min-height: 100vh;
+  overflow-x: clip;
   background-image:
     radial-gradient(circle at 15% 20%, rgba(243, 156, 18, 0.12) 0%, transparent 35%),
     radial-gradient(circle at 85% 75%, rgba(230, 126, 34, 0.10) 0%, transparent 35%),
@@ -84,15 +88,13 @@ h1, h2, h3, h4, h5 { line-height: 1.2; }
    LAYOUT
    ========================================== */
 .container {
-  width: 90%;
-  max-width: 1200px;
+  width: min(92%, 1200px);
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 16px;
 }
 
 .page-wrapper {
-  min-height: calc(100vh - 80px);
-  padding: 40px 0 80px;
+  padding: 28px 0 44px;
 }
 
 /* ==========================================
@@ -205,7 +207,7 @@ h1, h2, h3, h4, h5 { line-height: 1.2; }
 .card {
   background: var(--bg-card);
   border-radius: var(--radius);
-  padding: 30px;
+  padding: 24px;
   box-shadow: var(--shadow);
   border: 1px solid var(--glass-border);
   backdrop-filter: blur(10px);
@@ -222,13 +224,13 @@ h1, h2, h3, h4, h5 { line-height: 1.2; }
    FORMS
    ========================================== */
 .form-group {
-  margin-bottom: 22px;
+  margin-bottom: 16px;
   position: relative;
 }
 
 .form-group label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   font-weight: 600;
   font-size: 0.9rem;
   color: var(--text);
@@ -239,7 +241,7 @@ h1, h2, h3, h4, h5 { line-height: 1.2; }
 .form-group textarea,
 .form-group select {
   width: 100%;
-  padding: 13px 16px;
+  padding: 11px 14px;
   border: 2px solid rgba(0, 0, 0, 0.08);
   border-radius: var(--radius-sm);
   font-size: 0.95rem;
@@ -270,8 +272,8 @@ h1, h2, h3, h4, h5 { line-height: 1.2; }
    ========================================== */
 .auth-container {
   max-width: 460px;
-  margin: 60px auto;
-  padding: 45px;
+  margin: 20px auto;
+  padding: 32px 34px;
   background: var(--white);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -279,8 +281,8 @@ h1, h2, h3, h4, h5 { line-height: 1.2; }
 }
 
 .auth-container h2 {
-  font-size: 1.8rem;
-  margin-bottom: 25px;
+  font-size: 1.7rem;
+  margin-bottom: 20px;
   text-align: center;
   color: var(--text);
 }
@@ -326,18 +328,18 @@ h1, h2, h3, h4, h5 { line-height: 1.2; }
    SECTION STYLES
    ========================================== */
 .section-title {
-  font-size: 2.2rem;
+  font-size: clamp(1.75rem, 3vw, 2.2rem);
   font-weight: 800;
   color: var(--primary);
   text-align: center;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .section-subtitle {
   text-align: center;
   color: var(--text-muted);
-  margin-bottom: 40px;
-  font-size: 1.05rem;
+  margin-bottom: 24px;
+  font-size: 1rem;
 }
 
 /* ==========================================
@@ -420,15 +422,15 @@ tbody td:last-child {
    ========================================== */
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 25px;
-  margin-top: 40px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+  margin-top: 16px;
 }
 
 .dashboard-card {
   background: var(--bg-card);
   border-radius: var(--radius);
-  padding: 28px;
+  padding: 22px;
   box-shadow: var(--shadow);
   border: 1px solid var(--glass-border);
   backdrop-filter: blur(10px);
@@ -466,13 +468,13 @@ tbody td:last-child {
 }
 
 .dashboard-card .stat-num {
-  font-size: 2.5rem;
+  font-size: 2.15rem;
   font-weight: 800;
   background: var(--primary-gradient);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  margin-bottom: 15px;
+  margin-bottom: 10px;
 }
 
 /* ==========================================
@@ -561,9 +563,9 @@ tbody td:last-child {
    ========================================== */
 .pet-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 30px;
-  padding: 20px 0;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 22px;
+  padding: 12px 0;
 }
 
 /* ==========================================
@@ -571,15 +573,15 @@ tbody td:last-child {
    ========================================== */
 .hero {
   position: relative;
-  min-height: 82vh;
+  min-height: calc(100vh - 63px);
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
   color: var(--white);
   overflow: hidden;
-  border-radius: 0 0 60px 60px;
-  margin-bottom: 70px;
+  border-radius: 0;
+  margin-bottom: 60px;
 }
 
 .hero-bg {
@@ -660,18 +662,16 @@ tbody td:last-child {
    FEATURED PETS / HOME
    ========================================== */
 .featured-pets {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 28px;
-  margin-bottom: 80px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 22px;
+  margin-bottom: 44px;
 }
 
 .featured-card {
   background: var(--white);
   border-radius: var(--radius);
-  padding: 18px;
-  width: 280px;
+  padding: 16px;
   box-shadow: var(--shadow);
   transition: var(--transition);
   text-align: center;
@@ -680,16 +680,16 @@ tbody td:last-child {
 }
 
 .featured-card:hover {
-  transform: translateY(-12px);
+  transform: translateY(-8px);
   box-shadow: var(--shadow-lg);
 }
 
 .featured-card img {
   width: 100%;
-  height: 220px;
+  height: 190px;
   object-fit: cover;
   border-radius: 14px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   transition: transform 0.5s ease;
 }
 
@@ -703,23 +703,23 @@ tbody td:last-child {
    ========================================== */
 .about-hero {
   text-align: center;
-  padding: 70px 30px;
+  padding: 40px 24px;
   background: linear-gradient(rgba(255,255,255,0.92), rgba(255,255,255,0.92)),
               url('/images/hero_bg.webp') center/cover;
   border-radius: var(--radius);
-  margin-bottom: 35px;
+  margin-bottom: 24px;
   box-shadow: var(--shadow);
 }
 
 .about-hero h1 {
-  font-size: 2.8rem;
+  font-size: clamp(2rem, 4vw, 2.5rem);
   color: var(--primary);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .about-container {
   background: var(--white);
-  padding: 45px;
+  padding: 32px;
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   max-width: 900px;
@@ -727,10 +727,10 @@ tbody td:last-child {
 }
 
 .about-content {
-  font-size: 1.05rem;
-  line-height: 1.9;
+  font-size: 1rem;
+  line-height: 1.75;
   color: #555;
-  margin-bottom: 40px;
+  margin-bottom: 26px;
 }
 
 .about-content p { margin-bottom: 14px; }
@@ -793,10 +793,10 @@ tbody td:last-child {
    RESPONSIVE
    ========================================== */
 @media (max-width: 768px) {
-  .auth-container { padding: 30px 20px; margin: 30px auto; }
-  .about-container { padding: 25px 20px; }
+  .page-wrapper { padding: 20px 0 32px; }
+  .auth-container { padding: 24px 18px; margin: 16px auto; }
+  .about-container { padding: 22px 18px; }
   .dashboard-grid { grid-template-columns: 1fr; }
-  .hero { min-height: 70vh; border-radius: 0 0 30px 30px; }
+  .hero { min-height: calc(100vh - 63px); border-radius: 0; margin-bottom: 40px; }
   .hero-content { padding: 30px 20px; }
-  .featured-card { width: 100%; max-width: 320px; }
 }

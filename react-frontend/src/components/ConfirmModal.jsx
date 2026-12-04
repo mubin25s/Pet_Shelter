@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import '../styles/modals.css';
 
 export default function ConfirmModal({
@@ -9,7 +10,7 @@ export default function ConfirmModal({
   confirmText = 'Yes',
   cancelText = 'Cancel',
 }) {
-  return (
+  return createPortal(
     <div className="modal-overlay" onClick={onCancel}>
       <div className="modal-content confirm-modal" onClick={e => e.stopPropagation()}>
         <h3 style={{ marginBottom: 10, fontSize: '1.4rem' }}>{title}</h3>
@@ -25,6 +26,7 @@ export default function ConfirmModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

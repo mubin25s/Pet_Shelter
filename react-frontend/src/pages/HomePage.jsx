@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { apiCall } from '../api/api';
+import { getPetImageUrl } from '../components/PetCard';
 
 const FEATURED = [
   {
@@ -22,6 +24,13 @@ const FEATURED = [
 
 export default function HomePage() {
   const { loggedIn } = useAuth();
+  const [adoptedPets, setAdoptedPets] = useState([]);
+
+  useEffect(() => {
+    apiCall('pets.php?adopted=1').then(data => {
+      if (Array.isArray(data)) setAdoptedPets(data);
+    });
+  }, []);
 
   return (
     <div className="fade-in">
@@ -50,7 +59,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="container" style={{ paddingBottom: 70 }}>
+      <div className="container" style={{ paddingBottom: 40 }}>
         <h2 className="section-title">Meet Our Friends</h2>
         <p className="section-subtitle">
           Every rescued companion deserves warmth, care, and a forever home.
@@ -75,7 +84,7 @@ export default function HomePage() {
           Whether you adopt, donate, or report a stray in need, your kindness saves lives.
         </p>
 
-        <div className="dashboard-grid" style={{ marginTop: 20 }}>
+        <div className="dashboard-grid" style={{ marginTop: 12, marginBottom: adoptedPets.length ? 44 : 0 }}>
           <div className="dashboard-card">
             <h3>🐾 Adopt a Pet</h3>
             <p style={{ color: 'var(--text-muted)', marginBottom: 18 }}>
@@ -100,6 +109,29 @@ export default function HomePage() {
             <Link to="/donate" className="btn btn-primary btn-sm">Donate Now</Link>
           </div>
         </div>
+
+        {adoptedPets.length > 0 && (
+          <div>
+            <h2 className="section-title">Happy Tails 🏡</h2>
+            <p className="section-subtitle">
+              Rescued friends who have already found their loving forever homes.
+            </p>
+            <div className="featured-pets" style={{ marginBottom: 10 }}>
+              {adoptedPets.slice(0, 3).map(pet => (
+                <Link key={pet.id} to="/adopt" className="featured-card">
+                  <img
+                    src={getPetImageUrl(pet.image)}
+                    alt={pet.name}
+                    onError={e => { e.target.src = '/images/dog_1.webp'; }}
+                  />
+                  <h3>{pet.name}</h3>
+                  <span className="status-badge badge-green" style={{ marginBottom: 8 }}>Adopted ❤️</span>
+                  <p>{pet.description}</p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
