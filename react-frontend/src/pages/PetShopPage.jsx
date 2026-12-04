@@ -197,40 +197,53 @@ export default function PetShopPage() {
           </button>
         </div>
 
-        {/* Search & Filters */}
-        <div className="card" style={{ padding: 16, marginBottom: 20 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 12 }}>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="shop-search">Search Accessories &amp; Supplies</label>
-              <input
-                id="shop-search"
-                type="text"
-                placeholder="Food, litter, e-collar, aquarium, toys..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-              />
-            </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="shop-pet-filter">Pet Type</label>
-              <select id="shop-pet-filter" value={petFilter} onChange={e => setPetFilter(e.target.value)}>
-                {petTypes.map(t => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-            </div>
+        {/* Compact Single-Row Search & Filters */}
+        <div
+          className="card"
+          style={{
+            padding: 16,
+            marginBottom: 22,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+            gap: 12,
+            alignItems: 'end',
+          }}
+        >
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="shop-search">Search Accessories &amp; Supplies</label>
+            <input
+              id="shop-search"
+              type="text"
+              placeholder="Food, litter, e-collar, aquarium, toys..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {categories.map(cat => (
-              <button
-                key={cat}
-                type="button"
-                className={`btn btn-sm ${selectedCategory === cat ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setSelectedCategory(cat)}
-              >
-                {cat}
-              </button>
-            ))}
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="shop-category-filter">Category</label>
+            <select
+              id="shop-category-filter"
+              value={selectedCategory}
+              onChange={e => setSelectedCategory(e.target.value)}
+            >
+              {categories.map(cat => (
+                <option key={cat} value={cat}>
+                  {cat === 'All' ? 'All Categories' : cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="shop-pet-filter">Pet Type</label>
+            <select id="shop-pet-filter" value={petFilter} onChange={e => setPetFilter(e.target.value)}>
+              {petTypes.map(t => (
+                <option key={t} value={t}>
+                  {t === 'All' ? 'All Pet Types' : t}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
