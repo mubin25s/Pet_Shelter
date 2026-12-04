@@ -75,6 +75,7 @@ export default function Navbar() {
     if (!user) return null;
     if (user.role === 'admin') return { to: '/admin', label: 'Admin Panel' };
     if (user.role === 'volunteer') return { to: '/volunteer', label: 'Volunteer Panel' };
+    if (user.role === 'worker') return { to: '/worker', label: 'Shop Panel' };
     return { to: '/dashboard', label: 'Dashboard' };
   };
 
@@ -124,6 +125,7 @@ export default function Navbar() {
                 </div>
               </div>
 
+              <Link to="/petshop" className={`nav-link ${isActive('/petshop') ? 'active' : ''}`}>🛍️ Pet Shop</Link>
               <Link to="/donate" className={`nav-link ${isActive('/donate') ? 'active' : ''}`}>Donate</Link>
 
               {loggedIn && (

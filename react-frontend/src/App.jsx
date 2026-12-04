@@ -23,6 +23,9 @@ import AdminVolunteersPage from './pages/AdminVolunteersPage';
 import AdminRescuesPage from './pages/AdminRescuesPage';
 import AdminSettingsPage from './pages/AdminSettingsPage';
 import AdminActivityPage from './pages/AdminActivityPage';
+import PetShopPage from './pages/PetShopPage';
+import WorkerDashboard from './pages/WorkerDashboard';
+import AdminWorkersPage from './pages/AdminWorkersPage';
 
 function ProtectedRoute({ allowedRoles, children }) {
   const { loggedIn, user, loading } = useAuth();
@@ -43,6 +46,7 @@ function ProtectedRoute({ allowedRoles, children }) {
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     if (user.role === 'admin') return <Navigate to="/admin" replace />;
     if (user.role === 'volunteer') return <Navigate to="/volunteer" replace />;
+    if (user.role === 'worker') return <Navigate to="/worker" replace />;
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -89,6 +93,7 @@ export default function App() {
               {/* Public Routes */}
               <Route path="/" element={<HomePage />} />
               <Route path="/adopt" element={<AdoptPage />} />
+              <Route path="/petshop" element={<PetShopPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
@@ -135,6 +140,16 @@ export default function App() {
                 element={
                   <ProtectedRoute allowedRoles={['volunteer']}>
                     <VolunteerDashboard />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Pet Shop Worker Portal */}
+              <Route
+                path="/worker"
+                element={
+                  <ProtectedRoute allowedRoles={['worker', 'admin']}>
+                    <WorkerDashboard />
                   </ProtectedRoute>
                 }
               />
@@ -187,6 +202,14 @@ export default function App() {
                 element={
                   <ProtectedRoute allowedRoles={['admin']}>
                     <AdminVolunteersPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/workers"
+                element={
+                  <ProtectedRoute allowedRoles={['admin']}>
+                    <AdminWorkersPage />
                   </ProtectedRoute>
                 }
               />

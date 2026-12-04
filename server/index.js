@@ -24,8 +24,11 @@ import {
   Notification,
   Visit,
   ActivityLog,
+  ShopProduct,
+  ShopOrder,
 } from './models.js';
 import { seedDatabaseIfEmpty } from './seed.js';
+import { ensureShopAndWorkerSeed } from './shopSeed.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -180,6 +183,8 @@ const COLLECTIONS = [
   { name: 'messages', model: Message },
   { name: 'notifications', model: Notification },
   { name: 'activitylogs', model: ActivityLog },
+  { name: 'shopproducts', model: ShopProduct },
+  { name: 'shoporders', model: ShopOrder },
 ];
 
 app.get('/api/db', async (_req, res) => {
@@ -315,7 +320,7 @@ app.get('/db', (_req, res) => {
 
 app.get('/api/health', async (_req, res) => {
   const ready = mongoose.connection.readyState === 1;
-  const counts = ready
+      const counts = ready
     ? {
         users: await User.countDocuments(),
         pets: await Pet.countDocuments(),
@@ -325,6 +330,8 @@ app.get('/api/health', async (_req, res) => {
         expenses: await Expense.countDocuments(),
         messages: await Message.countDocuments(),
         activity_logs: await ActivityLog.countDocuments(),
+        shop_products: await ShopProduct.countDocuments(),
+        shop_orders: await ShopOrder.countDocuments(),
       }
     : null;
   res.json({ status: ready ? 'ok' : 'disconnected', database: 'mongodb', connection: getDbInfo(), counts });
@@ -1204,6 +1211,48 @@ app.all('/api/misc.php', upload.single('image'), async (req, res) => {
       return res.json({ success: true });
     }
 
+    // --- SHOP WORKERS (ADMIN-MANAGED, NO SELF-REGISTRATION) ---
+    if (type === 'public_workers') {
+      if (!req.user || req.user.role !== 'admin') return res.json([]);
+      const workers = await User.find({ role: 'worker' }).select('-password').sort({ created_at: -1 }).lean();
+      return res.json(workers.map(serializeDoc));
+    }
+
+    if (type === 'create_worker' && req.method === 'POST') {
+      if (!req.user || req.user.role !== 'admin') {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      const email = (req.body.email || '').trim().toLowerCase();
+      if (!req.body.name || !email || !req.body.password) {
+        return res.json({ success: false, error: 'Name, email, and password are required.' });
+      }
+      const exists = await User.findOne({ email });
+      if (exists) return res.json({ success: false, error: 'Email already exists.' });
+
+      const hashedPassword = await bcrypt.hash(req.body.password, 10);
+      const worker = await User.create({
+        name: req.body.name.trim(),
+        email,
+        password: hashedPassword,
+        role: 'worker',
+        age: Number(req.body.age) || 24,
+        gender: req.body.gender || 'Not Specified',
+      });
+      await logActivity(req.user.id, 'worker_add', `Added Pet Shop worker: ${worker.name}`);
+      return res.json({ success: true, worker: serializeDoc(worker) });
+    }
+
+    if (type === 'remove_worker' && req.method === 'POST') {
+      if (!req.user || req.user.role !== 'admin') {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      const removed = await User.findOneAndDelete({ _id: req.body.id, role: 'worker' });
+      if (removed) {
+        await logActivity(req.user.id, 'worker_remove', `Removed Pet Shop worker: ${removed.name}`);
+      }
+      return res.json({ success: true });
+    }
+
     // --- ACTIVITY LOGS ---
     if (type === 'activity_logs') {
       if (!req.user || req.user.role !== 'admin') return res.json([]);
@@ -1358,6 +1407,158 @@ app.all('/api/messages.php', async (req, res) => {
 });
 
 // ==========================================
+// PET SHOP ROUTES (/api/shop.php) — SEPARATED FROM SHELTER
+// ==========================================
+app.all('/api/shop.php', async (req, res) => {
+  const action = req.query.action || '';
+
+  try {
+    if (action === 'list_products' && req.method === 'GET') {
+      const products = await ShopProduct.find({}).sort({ category: 1, name: 1 }).lean();
+      return res.json(products.map(serializeDoc));
+    }
+
+    if (action === 'save_product' && req.method === 'POST') {
+      if (!req.user || (req.user.role !== 'worker' && req.user.role !== 'admin')) {
+        return res.json({ success: false, error: 'Unauthorized — Worker or Admin required.' });
+      }
+      const payload = {
+        name: (req.body.name || '').trim(),
+        category: (req.body.category || 'Food & Nutrition').trim(),
+        pet_type: (req.body.pet_type || 'All Pets').trim(),
+        price: Number(req.body.price) || 9.99,
+        stock: Number(req.body.stock ?? 20),
+        icon: req.body.icon || '🛍️',
+        description: (req.body.description || '').trim(),
+      };
+      if (!payload.name) return res.json({ success: false, error: 'Product name is required.' });
+
+      if (req.body.id) {
+        const updated = await ShopProduct.findByIdAndUpdate(req.body.id, payload, { new: true });
+        await logActivity(req.user.id, 'shop_product_update', `Updated shop item: ${payload.name}`);
+        return res.json({ success: true, product: serializeDoc(updated) });
+      }
+
+      const created = await ShopProduct.create({ ...payload, added_by: req.user.id });
+      await logActivity(req.user.id, 'shop_product_add', `Added shop item: ${payload.name}`);
+      return res.json({ success: true, product: serializeDoc(created) });
+    }
+
+    if (action === 'delete_product' && req.method === 'POST') {
+      if (!req.user || (req.user.role !== 'worker' && req.user.role !== 'admin')) {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      const deleted = await ShopProduct.findByIdAndDelete(req.body.id);
+      if (deleted) {
+        await logActivity(req.user.id, 'shop_product_delete', `Removed shop item: ${deleted.name}`);
+      }
+      return res.json({ success: true });
+    }
+
+    if (action === 'checkout' && req.method === 'POST') {
+      if (!req.user) return res.json({ success: false, error: 'Please sign in to complete your order.' });
+      const { items, shipping_address, phone, payment_method } = req.body;
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.json({ success: false, error: 'Your cart is empty.' });
+      }
+      if (!shipping_address || !shipping_address.trim()) {
+        return res.json({ success: false, error: 'Please enter a delivery address.' });
+      }
+
+      let total = 0;
+      const orderItems = [];
+      for (const item of items) {
+        const prod = await ShopProduct.findById(item.product_id);
+        if (!prod) continue;
+        const qty = Math.max(1, Number(item.quantity) || 1);
+        total += prod.price * qty;
+        orderItems.push({
+          product_id: prod._id,
+          name: prod.name,
+          price: prod.price,
+          quantity: qty,
+          icon: prod.icon,
+        });
+        prod.stock = Math.max(0, prod.stock - qty);
+        await prod.save();
+      }
+
+      if (orderItems.length === 0) {
+        return res.json({ success: false, error: 'No valid items in order.' });
+      }
+
+      const order = await ShopOrder.create({
+        user_id: req.user.id,
+        customer_name: req.user.name,
+        shipping_address: shipping_address.trim(),
+        phone: (phone || '').trim(),
+        payment_method: payment_method || 'Card',
+        items: orderItems,
+        total_amount: Number(total.toFixed(2)),
+        status: 'pending',
+      });
+
+      await logActivity(req.user.id, 'shop_order', `Placed Pet Shop order ($${order.total_amount.toFixed(2)})`);
+      const workers = await User.find({ role: { $in: ['worker', 'admin'] } }).select('_id').lean();
+      if (workers.length) {
+        await Notification.insertMany(
+          workers.map((w) => ({
+            user_id: w._id,
+            title: 'New Pet Shop Order 🛍️',
+            message: `${req.user.name} placed an order for $${order.total_amount.toFixed(2)}.`,
+            type: 'system',
+            link: '/worker',
+            is_read: false,
+          }))
+        );
+      }
+
+      return res.json({ success: true, order: serializeDoc(order) });
+    }
+
+    if (action === 'my_orders' && req.method === 'GET') {
+      if (!req.user) return res.json([]);
+      const orders = await ShopOrder.find({ user_id: req.user.id }).sort({ created_at: -1 }).lean();
+      return res.json(orders.map(serializeDoc));
+    }
+
+    if (action === 'all_orders' && req.method === 'GET') {
+      if (!req.user || (req.user.role !== 'worker' && req.user.role !== 'admin')) {
+        return res.json([]);
+      }
+      const orders = await ShopOrder.find({}).sort({ created_at: -1 }).lean();
+      return res.json(orders.map(serializeDoc));
+    }
+
+    if (action === 'update_order_status' && req.method === 'POST') {
+      if (!req.user || (req.user.role !== 'worker' && req.user.role !== 'admin')) {
+        return res.json({ success: false, error: 'Unauthorized' });
+      }
+      const order = await ShopOrder.findByIdAndUpdate(
+        req.body.id,
+        { status: req.body.status },
+        { new: true }
+      );
+      if (!order) return res.json({ success: false, error: 'Order not found' });
+      await logActivity(req.user.id, 'shop_order_status', `Updated order #${order._id} to ${order.status}`);
+      await createNotification(
+        order.user_id,
+        `Shop Order ${order.status.toUpperCase()} 📦`,
+        `Your Pet Shop order ($${Number(order.total_amount).toFixed(2)}) is now ${order.status}.`,
+        'system',
+        '/dashboard'
+      );
+      return res.json({ success: true });
+    }
+
+    return res.json({ success: false, error: 'Invalid shop action' });
+  } catch (err) {
+    console.error('[shop.php]', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
 // START SERVER / SERVERLESS EXPORT
 // ==========================================
 let initPromise = null;
@@ -1368,6 +1569,7 @@ export async function ensureConnected() {
     initPromise = (async () => {
       await connectDB();
       await seedDatabaseIfEmpty();
+      await ensureShopAndWorkerSeed();
     })().catch((err) => {
       initPromise = null;
       throw err;

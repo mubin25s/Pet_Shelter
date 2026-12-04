@@ -7,7 +7,7 @@ const userSchema = new Schema(
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true },
-    role: { type: String, enum: ['user', 'volunteer', 'admin'], default: 'user' },
+    role: { type: String, enum: ['user', 'volunteer', 'worker', 'admin'], default: 'user' },
     age: { type: Number, default: 0 },
     gender: { type: String, default: 'Not Specified' },
     phone: { type: String, default: '' },
@@ -155,6 +155,46 @@ const activityLogSchema = new Schema(
   { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
 );
 
+const shopProductSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    category: { type: String, required: true, trim: true },
+    pet_type: { type: String, default: 'All Pets' },
+    price: { type: Number, required: true, min: 0.5 },
+    stock: { type: Number, default: 20, min: 0 },
+    icon: { type: String, default: '🛍️' },
+    description: { type: String, default: '' },
+    added_by: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  },
+  { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
+);
+
+const shopOrderSchema = new Schema(
+  {
+    user_id: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    customer_name: { type: String, default: '' },
+    shipping_address: { type: String, required: true },
+    phone: { type: String, default: '' },
+    payment_method: { type: String, default: 'Card' },
+    items: [
+      {
+        product_id: { type: Schema.Types.ObjectId, ref: 'ShopProduct' },
+        name: String,
+        price: Number,
+        quantity: Number,
+        icon: String,
+      },
+    ],
+    total_amount: { type: Number, required: true },
+    status: {
+      type: String,
+      enum: ['pending', 'packed', 'shipped', 'delivered', 'cancelled'],
+      default: 'pending',
+    },
+  },
+  { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
+);
+
 export const User = mongoose.model('User', userSchema);
 export const Pet = mongoose.model('Pet', petSchema);
 export const Adoption = mongoose.model('Adoption', adoptionSchema);
@@ -167,3 +207,5 @@ export const Setting = mongoose.model('Setting', settingSchema);
 export const Message = mongoose.model('Message', messageSchema);
 export const Notification = mongoose.model('Notification', notificationSchema);
 export const ActivityLog = mongoose.model('ActivityLog', activityLogSchema);
+export const ShopProduct = mongoose.model('ShopProduct', shopProductSchema);
+export const ShopOrder = mongoose.model('ShopOrder', shopOrderSchema);

@@ -69,6 +69,17 @@ export default function AdminDashboard() {
           </div>
 
           <div className="dashboard-card">
+            <h3>🛍️ Shop Workers</h3>
+            <p style={{ color: 'var(--text-muted)', marginBottom: 18 }}>
+              Add or remove Pet Shop staff and manage shop inventory.
+            </p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Link to="/admin/workers" className="btn btn-primary btn-sm">Manage Workers</Link>
+              <Link to="/worker" className="btn btn-secondary btn-sm">Shop Portal</Link>
+            </div>
+          </div>
+
+          <div className="dashboard-card">
             <h3>📜 Activity Logs</h3>
             <p style={{ color: 'var(--text-muted)', marginBottom: 18 }}>
               Audit all logins, donations, approvals, and shelter updates.

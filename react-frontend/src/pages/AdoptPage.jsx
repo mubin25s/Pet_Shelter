@@ -1,14 +1,17 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { apiCall } from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import PetCard, { PetCardSkeleton, getPetImageUrl } from '../components/PetCard';
 import PetDetailsModal from '../components/PetDetailsModal';
+import ConfirmModal from '../components/ConfirmModal';
 import WarmModal from '../components/WarmModal';
 
 export default function AdoptPage() {
   const { loggedIn } = useAuth();
   const { showToast } = useToast();
+  const navigate = useNavigate();
 
   const [pets, setPets] = useState([]);
   const [adoptedPets, setAdoptedPets] = useState([]);
@@ -25,6 +28,7 @@ export default function AdoptPage() {
   const [onlyFavs, setOnlyFavs] = useState(false);
 
   const [selectedPet, setSelectedPet] = useState(null);
+  const [adoptedPromptPet, setAdoptedPromptPet] = useState(null);
   const [warmModal, setWarmModal] = useState(null);
 
   const loadPets = async () => {
@@ -264,11 +268,7 @@ export default function AdoptPage() {
           onClose={() => setSelectedPet(null)}
           onAdoptionSuccess={(pet) => {
             setSelectedPet(null);
-            setWarmModal({
-              title: 'Application Submitted! 🎉',
-              message: `Thank you for applying to adopt ${pet.name}! Our shelter team will review your application and notify you soon.`,
-              icon: '🐾',
-            });
+            setAdoptedPromptPet(pet);
           }}
           onVisitSuccess={(pet, date, time) => {
             setSelectedPet(null);
@@ -278,6 +278,20 @@ export default function AdoptPage() {
               icon: '🤝',
             });
           }}
+        />
+      )}
+
+      {adoptedPromptPet && (
+        <ConfirmModal
+          title={`Adopted ${adoptedPromptPet.name}? Buy Accessories! 🛍️`}
+          message={`Your adoption application for ${adoptedPromptPet.name} is submitted! Do you want to buy some accessories (food, bowl, bed, collar, litter, toys) in our Pet Shop?`}
+          confirmText="Yes, Visit Pet Shop 🛍️"
+          cancelText="No, Thanks"
+          onConfirm={() => {
+            setAdoptedPromptPet(null);
+            navigate('/petshop');
+          }}
+          onCancel={() => setAdoptedPromptPet(null)}
         />
       )}
 

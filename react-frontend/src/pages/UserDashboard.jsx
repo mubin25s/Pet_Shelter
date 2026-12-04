@@ -1,23 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { apiCall } from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import PetCard from '../components/PetCard';
 import PetDetailsModal from '../components/PetDetailsModal';
+import ConfirmModal from '../components/ConfirmModal';
 import WarmModal from '../components/WarmModal';
 
 export default function UserDashboard() {
   const { user, refreshSession } = useAuth();
   const { showToast } = useToast();
+  const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState('adoptions'); // 'adoptions' | 'favorites' | 'visits' | 'rescues' | 'profile'
+  const [activeTab, setActiveTab] = useState('adoptions'); // 'adoptions' | 'favorites' | 'visits' | 'rescues' | 'orders' | 'profile'
   const [adoptions, setAdoptions] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [visits, setVisits] = useState([]);
   const [rescues, setRescues] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedPet, setSelectedPet] = useState(null);
+  const [adoptedPromptPet, setAdoptedPromptPet] = useState(null);
   const [warmModal, setWarmModal] = useState(null);
 
   // Profile & password state
@@ -29,16 +33,18 @@ export default function UserDashboard() {
 
   const loadAll = async () => {
     setLoading(true);
-    const [ad, fav, vis, resq] = await Promise.all([
+    const [ad, fav, vis, resq, ord] = await Promise.all([
       apiCall('adoptions.php?action=list_mine'),
       apiCall('misc.php?type=favorites'),
       apiCall('misc.php?type=visits'),
       apiCall('misc.php?type=my_rescues'),
+      apiCall('shop.php?action=my_orders'),
     ]);
     setAdoptions(Array.isArray(ad) ? ad : []);
     setFavorites(Array.isArray(fav?.pets) ? fav.pets : []);
     setVisits(Array.isArray(vis) ? vis : []);
     setRescues(Array.isArray(resq) ? resq : []);
+    setOrders(Array.isArray(ord) ? ord : []);
     setLoading(false);
   };
 
@@ -165,6 +171,12 @@ export default function UserDashboard() {
             onClick={() => setActiveTab('rescues')}
           >
             🚑 My Rescues ({rescues.length})
+          </button>
+          <button
+            className={`btn btn-sm ${activeTab === 'orders' ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setActiveTab('orders')}
+          >
+            🛍️ Shop Orders ({orders.length})
           </button>
           <button
             className={`btn btn-sm ${activeTab === 'profile' ? 'btn-primary' : 'btn-ghost'}`}
@@ -317,6 +329,45 @@ export default function UserDashboard() {
               </div>
             )}
 
+            {activeTab === 'orders' && (
+              <div className="card">
+                <h2 style={{ marginBottom: 16, color: 'var(--primary)' }}>🛍️ My Pet Shop Orders</h2>
+                {orders.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+                    <p style={{ marginBottom: 14 }}>No Pet Shop orders placed yet.</p>
+                    <Link to="/petshop" className="btn btn-primary btn-sm">Visit Pet Shop</Link>
+                  </div>
+                ) : (
+                  <div className="table-wrapper">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Items</th>
+                          <th>Total</th>
+                          <th>Date</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {orders.map(o => (
+                          <tr key={o.id}>
+                            <td>
+                              {(o.items || []).map(i => `${i.icon || ''} ${i.name} ×${i.quantity}`).join(', ')}
+                            </td>
+                            <td style={{ fontWeight: 700 }}>${Number(o.total_amount).toFixed(2)}</td>
+                            <td>{new Date(o.created_at).toLocaleDateString()}</td>
+                            <td>
+                              <span className={`status-badge ${badgeClass(o.status)}`}>{o.status}</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
             {activeTab === 'profile' && (
               <div className="dashboard-grid" style={{ marginTop: 0 }}>
                 <div className="card">
@@ -365,11 +416,7 @@ export default function UserDashboard() {
           onAdoptionSuccess={(pet) => {
             setSelectedPet(null);
             loadAll();
-            setWarmModal({
-              title: 'Application Submitted! 🎉',
-              message: `Your application to adopt ${pet.name} has been received.`,
-              icon: '🐾',
-            });
+            setAdoptedPromptPet(pet);
           }}
           onVisitSuccess={(pet, date, time) => {
             setSelectedPet(null);
@@ -380,6 +427,20 @@ export default function UserDashboard() {
               icon: '🤝',
             });
           }}
+        />
+      )}
+
+      {adoptedPromptPet && (
+        <ConfirmModal
+          title={`Buy Accessories for ${adoptedPromptPet.name}? 🛍️`}
+          message={`Your adoption application for ${adoptedPromptPet.name} is submitted! Do you want to visit the Pet Shop for food, bowls, beds, collars, or toys?`}
+          confirmText="Yes, Visit Pet Shop 🛍️"
+          cancelText="No, Thanks"
+          onConfirm={() => {
+            setAdoptedPromptPet(null);
+            navigate('/petshop');
+          }}
+          onCancel={() => setAdoptedPromptPet(null)}
         />
       )}
 

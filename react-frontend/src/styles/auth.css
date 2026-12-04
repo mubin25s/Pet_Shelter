@@ -202,7 +202,7 @@
 .staff-login-tabs {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   background: #f0f0f0;
   border-radius: 15px;
   padding: 5px;
@@ -213,7 +213,7 @@
   position: absolute;
   top: 5px;
   left: 5px;
-  width: calc(50% - 5px);
+  width: calc(33.3333% - 3.33px);
   height: calc(100% - 10px);
   background: var(--white);
   border-radius: 12px;
@@ -226,11 +226,17 @@
   transform: translateX(100%);
 }
 
+.staff-login-tabs.worker-active .staff-tab-pill {
+  transform: translateX(200%);
+}
+
 .staff-login-tabs .tab-btn {
   position: relative;
   z-index: 2;
   background: transparent;
   box-shadow: none;
+  font-size: 0.85rem;
+  padding: 10px 6px;
 }
 
 .staff-slider-card {
@@ -245,27 +251,28 @@
 
 .staff-slider-track {
   display: flex;
-  width: 200%;
+  width: 300%;
   transition: transform 0.52s cubic-bezier(0.65, 0, 0.35, 1);
   transform: translateX(0);
 }
 
 .staff-slider-card.volunteer-active .staff-slider-track {
-  transform: translateX(-50%);
+  transform: translateX(-33.3333%);
+}
+
+.staff-slider-card.worker-active .staff-slider-track {
+  transform: translateX(-66.6666%);
 }
 
 .staff-slider-pane {
-  width: 50%;
+  width: 33.3333%;
   padding: 30px 34px;
-  transition: opacity 0.35s ease, transform 0.52s cubic-bezier(0.65, 0, 0.35, 1);
+  transition: opacity 0.35s ease;
 }
 
-.staff-slider-card:not(.volunteer-active) .staff-pane-volunteer {
-  opacity: 0.35;
-  pointer-events: none;
-}
-
-.staff-slider-card.volunteer-active .staff-pane-admin {
+.staff-slider-card:not(.admin-active) .staff-pane-admin,
+.staff-slider-card:not(.volunteer-active) .staff-pane-volunteer,
+.staff-slider-card:not(.worker-active) .staff-pane-worker {
   opacity: 0.35;
   pointer-events: none;
 }

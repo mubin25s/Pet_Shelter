@@ -108,6 +108,11 @@ export default function LoginPage({ initialMode = 'login' }) {
       setRoleTab('volunteer');
       setEmail('volunteer@paws.com');
       setPassword('volunteer123');
+    } else if (demoRole === 'worker') {
+      setStaffUnlocked(true);
+      setRoleTab('worker');
+      setEmail('worker@paws.com');
+      setPassword('worker123');
     } else if (demoRole === 'admin') {
       setStaffUnlocked(true);
       setRoleTab('admin');
@@ -145,12 +150,19 @@ export default function LoginPage({ initialMode = 'login' }) {
         setLoginBusy(false);
         return;
       }
+      if (roleTab === 'worker' && actualRole !== 'worker') {
+        await apiCall('auth.php?action=logout');
+        setLoginError('This portal is for Pet Shop Workers only.');
+        setLoginBusy(false);
+        return;
+      }
 
       await refreshSession();
       setLoginBusy(false);
 
       if (actualRole === 'admin') navigate('/admin');
       else if (actualRole === 'volunteer') navigate('/volunteer');
+      else if (actualRole === 'worker') navigate('/worker');
       else navigate('/dashboard');
     } else {
       setLoginBusy(false);
@@ -272,21 +284,28 @@ export default function LoginPage({ initialMode = 'login' }) {
             </div>
           ) : (
             <div>
-              <div className={`staff-login-tabs ${roleTab === 'volunteer' ? 'volunteer-active' : ''}`}>
+              <div className={`staff-login-tabs ${roleTab === 'volunteer' ? 'volunteer-active' : roleTab === 'worker' ? 'worker-active' : ''}`}>
                 <span className="staff-tab-pill" aria-hidden="true" />
                 <button
                   type="button"
                   className={`tab-btn ${roleTab === 'admin' ? 'active' : ''}`}
                   onClick={() => handlePortalSwitch('admin')}
                 >
-                  Admin Portal
+                  Admin 🔒
                 </button>
                 <button
                   type="button"
                   className={`tab-btn ${roleTab === 'volunteer' ? 'active' : ''}`}
                   onClick={() => handlePortalSwitch('volunteer')}
                 >
-                  Volunteer Portal
+                  Volunteer 🤝
+                </button>
+                <button
+                  type="button"
+                  className={`tab-btn ${roleTab === 'worker' ? 'active' : ''}`}
+                  onClick={() => handlePortalSwitch('worker')}
+                >
+                  Shop Worker 🛍️
                 </button>
               </div>
               <div style={{ textAlign: 'center' }}>
@@ -405,6 +424,9 @@ export default function LoginPage({ initialMode = 'login' }) {
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('admin')}>
                     Fill Admin
                   </button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('worker')}>
+                    Fill Worker
+                  </button>
                 </div>
               </div>
             </div>
@@ -513,8 +535,8 @@ export default function LoginPage({ initialMode = 'login' }) {
             </div>
           </div>
         ) : (
-          /* STAFF MODE: SLIDING ADMIN / VOLUNTEER LOGIN CARD */
-          <div className={`staff-slider-card ${roleTab === 'volunteer' ? 'volunteer-active' : ''}`}>
+          /* STAFF MODE: SLIDING ADMIN / VOLUNTEER / WORKER LOGIN CARD */
+          <div className={`staff-slider-card ${roleTab === 'volunteer' ? 'volunteer-active' : roleTab === 'worker' ? 'worker-active' : 'admin-active'}`}>
             <div className="staff-slider-track">
               <div className="staff-slider-pane staff-pane-admin">
                 <h2>Admin Portal 🔒</h2>
@@ -549,12 +571,15 @@ export default function LoginPage({ initialMode = 'login' }) {
                   </button>
                 </form>
                 <div className="auth-demo-box">
-                  <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('admin')}>
                       Fill Admin
                     </button>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('volunteer')}>
                       Fill Volunteer
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('worker')}>
+                      Fill Worker
                     </button>
                   </div>
                 </div>
@@ -593,12 +618,65 @@ export default function LoginPage({ initialMode = 'login' }) {
                   </button>
                 </form>
                 <div className="auth-demo-box">
-                  <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('admin')}>
                       Fill Admin
                     </button>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('volunteer')}>
                       Fill Volunteer
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('worker')}>
+                      Fill Worker
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="staff-slider-pane staff-pane-worker">
+                <h2>Shop Worker Portal 🛍️</h2>
+                <p style={{ textAlign: 'center', fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: 12 }}>
+                  Workers are added by Admin only (no self-registration).
+                </p>
+                {loginError && roleTab === 'worker' && <div className="error-msg">{loginError}</div>}
+                <form onSubmit={handleLoginSubmit}>
+                  <div className="form-group">
+                    <label htmlFor="worker-email">Worker Email</label>
+                    <input
+                      id="worker-email"
+                      type="email"
+                      autoComplete="email"
+                      required={roleTab === 'worker'}
+                      placeholder="worker@paws.com"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="worker-password">Password</label>
+                    <input
+                      id="worker-password"
+                      type="password"
+                      autoComplete="current-password"
+                      required={roleTab === 'worker'}
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-full" disabled={loginBusy}>
+                    {loginBusy ? 'Signing In...' : 'Sign In as Worker'}
+                  </button>
+                </form>
+                <div className="auth-demo-box">
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('admin')}>
+                      Fill Admin
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('volunteer')}>
+                      Fill Volunteer
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => fillDemo('worker')}>
+                      Fill Worker
                     </button>
                   </div>
                 </div>
