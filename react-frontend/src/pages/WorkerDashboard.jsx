@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import { apiCall } from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -32,6 +33,7 @@ const EMPTY_PRODUCT = {
 export default function WorkerDashboard() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [tab, setTab] = useState('inventory'); // 'inventory' | 'orders'
   const [products, setProducts] = useState([]);
@@ -59,6 +61,17 @@ export default function WorkerDashboard() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    const editId = searchParams.get('edit');
+    if (editId && products.length > 0) {
+      const target = products.find(p => String(p.id) === String(editId));
+      if (target) {
+        openEdit(target);
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [searchParams, products, setSearchParams]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();

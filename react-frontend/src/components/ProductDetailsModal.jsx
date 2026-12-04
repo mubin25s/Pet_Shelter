@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import '../styles/modals.css';
 
 export default function ProductDetailsModal({ product, onClose, onAddToCart }) {
+  const { loggedIn, user } = useAuth();
+  const navigate = useNavigate();
   const [qty, setQty] = useState(1);
 
   if (!product) return null;
 
+  const isShopStaff = loggedIn && (user?.role === 'worker' || user?.role === 'admin');
   const maxQty = Math.max(1, Number(product.stock) || 1);
   const imgSrc = product.image || '/images/dog_1.webp';
 
@@ -56,7 +61,20 @@ export default function ProductDetailsModal({ product, onClose, onAddToCart }) {
               </p>
             </div>
 
-            {product.stock > 0 ? (
+            {isShopStaff ? (
+              <div style={{ marginTop: 'auto' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-full"
+                  onClick={() => {
+                    onClose();
+                    navigate(`/worker?edit=${product.id}`);
+                  }}
+                >
+                  Edit Product in Shop Panel 🛠️
+                </button>
+              </div>
+            ) : product.stock > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 'auto' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <strong style={{ fontSize: '0.9rem' }}>Quantity:</strong>

@@ -90,22 +90,20 @@ function buildProductSvgDataUrl(product) {
     'Aquarium & Aquatic': ['#e1f5fe', '#0288d1'],
   };
   const [bg, accent] = palette[product.category] || ['#fff3e0', '#e67e22'];
-  const safeName = String(product.name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').slice(0, 28);
   const safeCat = String(product.category || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="420" viewBox="0 0 600 420">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="380" viewBox="0 0 600 380">
     <defs>
       <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0%" stop-color="${bg}"/>
         <stop offset="100%" stop-color="#ffffff"/>
       </linearGradient>
     </defs>
-    <rect width="600" height="420" fill="url(#g)"/>
-    <circle cx="300" cy="175" r="105" fill="${accent}" fill-opacity="0.14"/>
-    <circle cx="300" cy="175" r="78" fill="#ffffff" stroke="${accent}" stroke-width="3" stroke-opacity="0.35"/>
-    <text x="300" y="198" font-size="74" text-anchor="middle" font-family="Segoe UI Emoji, Apple Color Emoji, sans-serif">${product.icon || '🛍️'}</text>
-    <rect x="170" y="295" width="260" height="30" rx="15" fill="${accent}" fill-opacity="0.15"/>
-    <text x="300" y="315" font-size="14" font-weight="700" fill="${accent}" text-anchor="middle" font-family="system-ui, sans-serif">${safeCat}</text>
-    <text x="300" y="362" font-size="22" font-weight="800" fill="#4a3b32" text-anchor="middle" font-family="system-ui, sans-serif">${safeName}</text>
+    <rect width="600" height="380" fill="url(#g)"/>
+    <circle cx="300" cy="160" r="102" fill="${accent}" fill-opacity="0.14"/>
+    <circle cx="300" cy="160" r="76" fill="#ffffff" stroke="${accent}" stroke-width="3" stroke-opacity="0.35"/>
+    <text x="300" y="184" font-size="72" text-anchor="middle" font-family="Segoe UI Emoji, Apple Color Emoji, sans-serif">${product.icon || '🛍️'}</text>
+    <rect x="165" y="286" width="270" height="32" rx="16" fill="${accent}" fill-opacity="0.15"/>
+    <text x="300" y="307" font-size="14" font-weight="700" fill="${accent}" text-anchor="middle" font-family="system-ui, sans-serif">${safeCat}</text>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
@@ -138,13 +136,19 @@ export async function ensureShopAndWorkerSeed() {
     await ShopProduct.insertMany(withImages);
     console.log(`[MongoDB] Seeded ${withImages.length} Pet Shop products across all categories.`);
   } else {
-    const missingImages = await ShopProduct.find({ $or: [{ image: { $exists: false } }, { image: '' }] });
-    for (const prod of missingImages) {
+    const toRefresh = await ShopProduct.find({
+      $or: [
+        { image: { $exists: false } },
+        { image: '' },
+        { image: { $regex: '^data:image/svg\\+xml' } },
+      ],
+    });
+    for (const prod of toRefresh) {
       prod.image = getDefaultProductImage(prod);
       await prod.save();
     }
-    if (missingImages.length > 0) {
-      console.log(`[MongoDB] Backfilled product images for ${missingImages.length} Pet Shop items.`);
+    if (toRefresh.length > 0) {
+      console.log(`[MongoDB] Updated default SVG images for ${toRefresh.length} Pet Shop items.`);
     }
   }
 }

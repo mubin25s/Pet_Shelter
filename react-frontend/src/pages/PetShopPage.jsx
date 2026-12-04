@@ -12,6 +12,8 @@ export default function PetShopPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
+  const isShopStaff = loggedIn && (user?.role === 'worker' || user?.role === 'admin');
+
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -192,9 +194,15 @@ export default function PetShopPage() {
               Everything your adopted or family pet needs — organized by category.
             </p>
           </div>
-          <button className="btn btn-primary" onClick={() => setShowCart(true)}>
-            🛒 View Cart ({cartCount}) • ${cartTotal.toFixed(2)}
-          </button>
+          {isShopStaff ? (
+            <button className="btn btn-primary" onClick={() => navigate('/worker')}>
+              🛠️ Manage Shop Panel
+            </button>
+          ) : (
+            <button className="btn btn-primary" onClick={() => setShowCart(true)}>
+              🛒 View Cart ({cartCount}) • ${cartTotal.toFixed(2)}
+            </button>
+          )}
         </div>
 
         {/* Compact Single-Row Search & Filters */}
@@ -320,17 +328,30 @@ export default function PetShopPage() {
                             >
                               Details
                             </button>
-                            <button
-                              type="button"
-                              disabled={product.stock <= 0}
-                              className="btn btn-primary btn-sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addToCart(product, 1);
-                              }}
-                            >
-                              Add +
-                            </button>
+                            {isShopStaff ? (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/worker?edit=${product.id}`);
+                                }}
+                              >
+                                Edit 🛠️
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={product.stock <= 0}
+                                className="btn btn-primary btn-sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  addToCart(product, 1);
+                                }}
+                              >
+                                Add +
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
