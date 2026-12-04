@@ -5,6 +5,7 @@ import { apiCall } from '../api/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import WarmModal from '../components/WarmModal';
+import ProductDetailsModal from '../components/ProductDetailsModal';
 
 export default function PetShopPage() {
   const { loggedIn, user } = useAuth();
@@ -26,6 +27,7 @@ export default function PetShopPage() {
     }
   });
   const [showCart, setShowCart] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState(null);
   const [shippingAddress, setShippingAddress] = useState(user?.address || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [paymentMethod, setPaymentMethod] = useState('Card');
@@ -97,17 +99,18 @@ export default function PetShopPage() {
     [cart]
   );
 
-  const addToCart = (product) => {
+  const addToCart = (product, qty = 1) => {
     if (product.stock <= 0) {
       showToast(`${product.name} is currently out of stock.`, '⚠️');
       return;
     }
+    const addAmount = Math.max(1, Number(qty) || 1);
     setCart(prev => {
       const existing = prev.find(i => i.product_id === product.id);
       if (existing) {
         return prev.map(i =>
           i.product_id === product.id
-            ? { ...i, quantity: Math.min(product.stock, i.quantity + 1) }
+            ? { ...i, quantity: Math.min(product.stock, i.quantity + addAmount) }
             : i
         );
       }
@@ -118,11 +121,11 @@ export default function PetShopPage() {
           name: product.name,
           price: product.price,
           icon: product.icon,
-          quantity: 1,
+          quantity: Math.min(product.stock, addAmount),
         },
       ];
     });
-    showToast(`Added ${product.name} to cart!`, '🛍️');
+    showToast(`Added ${addAmount > 1 ? `${addAmount}× ` : ''}${product.name} to cart!`, '🛍️');
   };
 
   const updateQty = (productId, delta) => {
@@ -262,32 +265,61 @@ export default function PetShopPage() {
 
                 <div className="pet-grid" style={{ padding: 0 }}>
                   {items.map(product => (
-                    <div key={product.id} className="card" style={{ display: 'flex', flexDirection: 'column', padding: 20 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                        <span style={{ fontSize: '2.4rem', lineHeight: 1 }}>{product.icon || '🛍️'}</span>
-                        <span className={`status-badge ${product.stock > 0 ? 'badge-green' : 'badge-red'}`}>
-                          {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
+                    <div
+                      key={product.id}
+                      className="pet-card"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setSelectedProduct(product)}
+                    >
+                      <div className="pet-card-image-wrapper" style={{ height: 175 }}>
+                        <img
+                          src={product.image || '/images/dog_1.webp'}
+                          alt={product.name}
+                          onError={e => { e.target.src = '/images/dog_1.webp'; }}
+                        />
+                        <span
+                          className={`status-badge ${product.stock > 0 ? 'badge-green' : 'badge-red'}`}
+                          style={{ position: 'absolute', top: 10, right: 10, background: product.stock > 0 ? '#28a745' : '#dc3545', color: '#fff' }}
+                        >
+                          {product.stock > 0 ? `${product.stock} left` : 'Out'}
                         </span>
                       </div>
-                      <h3 style={{ fontSize: '1.1rem', marginBottom: 4 }}>{product.name}</h3>
-                      <p style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 600, marginBottom: 8 }}>
-                        For: {product.pet_type}
-                      </p>
-                      <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: 16, flex: 1 }}>
-                        {product.description}
-                      </p>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 'auto' }}>
-                        <strong style={{ fontSize: '1.25rem', color: 'var(--text)' }}>
-                          ${Number(product.price).toFixed(2)}
-                        </strong>
-                        <button
-                          type="button"
-                          disabled={product.stock <= 0}
-                          className="btn btn-primary btn-sm"
-                          onClick={() => addToCart(product)}
-                        >
-                          Add to Cart +
-                        </button>
+                      <div className="pet-card-body">
+                        <div className="pet-card-header">
+                          <span className="pet-card-name" style={{ fontSize: '1.1rem' }}>{product.name}</span>
+                        </div>
+                        <p className="pet-card-type">
+                          {product.icon || '🛍️'} {product.pet_type}
+                        </p>
+                        <p className="pet-card-desc">{product.description}</p>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 'auto' }}>
+                          <strong style={{ fontSize: '1.2rem', color: 'var(--primary)' }}>
+                            ${Number(product.price).toFixed(2)}
+                          </strong>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedProduct(product);
+                              }}
+                            >
+                              Details
+                            </button>
+                            <button
+                              type="button"
+                              disabled={product.stock <= 0}
+                              className="btn btn-primary btn-sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                addToCart(product, 1);
+                              }}
+                            >
+                              Add +
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -400,6 +432,14 @@ export default function PetShopPage() {
           </div>
         </div>,
         document.body
+      )}
+
+      {selectedProduct && (
+        <ProductDetailsModal
+          product={selectedProduct}
+          onClose={() => setSelectedProduct(null)}
+          onAddToCart={addToCart}
+        />
       )}
 
       {warmModal && (

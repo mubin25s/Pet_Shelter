@@ -25,6 +25,7 @@ const EMPTY_PRODUCT = {
   price: '12.99',
   stock: '25',
   icon: '🛍️',
+  image: '',
   description: '',
 };
 
@@ -39,6 +40,7 @@ export default function WorkerDashboard() {
   const [search, setSearch] = useState('');
 
   const [form, setForm] = useState(EMPTY_PRODUCT);
+  const [imageFile, setImageFile] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [warmModal, setWarmModal] = useState(null);
@@ -73,6 +75,7 @@ export default function WorkerDashboard() {
 
   const openAdd = () => {
     setForm(EMPTY_PRODUCT);
+    setImageFile(null);
     setShowForm(true);
   };
 
@@ -85,18 +88,28 @@ export default function WorkerDashboard() {
       price: String(p.price),
       stock: String(p.stock),
       icon: p.icon || '🛍️',
+      image: p.image || '',
       description: p.description || '',
     });
+    setImageFile(null);
     setShowForm(true);
   };
 
   const handleSaveProduct = async (e) => {
     e.preventDefault();
-    const res = await apiCall('shop.php?action=save_product', 'POST', {
-      ...form,
-      price: Number(form.price),
-      stock: Number(form.stock),
-    });
+    const fd = new FormData();
+    if (form.id) fd.append('id', form.id);
+    fd.append('name', form.name);
+    fd.append('category', form.category);
+    fd.append('pet_type', form.pet_type);
+    fd.append('price', form.price);
+    fd.append('stock', form.stock);
+    fd.append('icon', form.icon);
+    fd.append('description', form.description);
+    if (imageFile) fd.append('image', imageFile);
+    else if (form.image) fd.append('image', form.image);
+
+    const res = await apiCall('shop.php?action=save_product', 'POST', fd);
     if (res && res.success) {
       setShowForm(false);
       await loadData();
@@ -318,9 +331,15 @@ export default function WorkerDashboard() {
                   <input type="number" min="0" required value={form.stock} onChange={e => setForm({ ...form, stock: e.target.value })} />
                 </div>
               </div>
-              <div className="form-group">
-                <label>Icon Emoji</label>
-                <input value={form.icon} onChange={e => setForm({ ...form, icon: e.target.value })} maxLength={4} />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group">
+                  <label>Icon Emoji</label>
+                  <input value={form.icon} onChange={e => setForm({ ...form, icon: e.target.value })} maxLength={4} />
+                </div>
+                <div className="form-group">
+                  <label>Upload Product Photo</label>
+                  <input type="file" accept="image/*" onChange={e => setImageFile(e.target.files?.[0] || null)} />
+                </div>
               </div>
               <div className="form-group">
                 <label>Description</label>

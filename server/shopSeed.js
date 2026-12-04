@@ -67,6 +67,53 @@ export const DEMO_SHOP_PRODUCTS = [
   { name: 'Fine-Mesh Aquarium Fish Net', category: 'Aquarium & Aquatic', pet_type: 'Fish & Aquatic', price: 4.50, stock: 45, icon: '🥅', description: 'Soft nylon mesh net safe for delicate fins during tank maintenance.' },
 ];
 
+const CATEGORY_IMAGE_MAP = {
+  'Food & Nutrition': '/images/dog_golden.png',
+  'Feeding & Hydration': '/images/cat_1.webp',
+  'Bedding & Habitat': '/images/dog_1.webp',
+  'Walk, Safety & Recovery': '/images/dog_husky.png',
+  'Litter, Waste & Hygiene': '/images/cat_1.webp',
+  'Toys & Enrichment': '/images/rabbit_1.webp',
+  'Grooming & Health': '/images/dog_golden.png',
+  'Aquarium & Aquatic': '/images/budgie.jpeg',
+};
+
+function buildProductSvgDataUrl(product) {
+  const palette = {
+    'Food & Nutrition': ['#fff3e0', '#e67e22'],
+    'Feeding & Hydration': ['#e3f2fd', '#2980b9'],
+    'Bedding & Habitat': ['#fbe9e7', '#d35400'],
+    'Walk, Safety & Recovery': ['#e8f5e9', '#27ae60'],
+    'Litter, Waste & Hygiene': ['#f3e5f5', '#8e44ad'],
+    'Toys & Enrichment': ['#fff8e1', '#f39c12'],
+    'Grooming & Health': ['#e0f2f1', '#16a085'],
+    'Aquarium & Aquatic': ['#e1f5fe', '#0288d1'],
+  };
+  const [bg, accent] = palette[product.category] || ['#fff3e0', '#e67e22'];
+  const safeName = String(product.name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').slice(0, 28);
+  const safeCat = String(product.category || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="420" viewBox="0 0 600 420">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${bg}"/>
+        <stop offset="100%" stop-color="#ffffff"/>
+      </linearGradient>
+    </defs>
+    <rect width="600" height="420" fill="url(#g)"/>
+    <circle cx="300" cy="175" r="105" fill="${accent}" fill-opacity="0.14"/>
+    <circle cx="300" cy="175" r="78" fill="#ffffff" stroke="${accent}" stroke-width="3" stroke-opacity="0.35"/>
+    <text x="300" y="198" font-size="74" text-anchor="middle" font-family="Segoe UI Emoji, Apple Color Emoji, sans-serif">${product.icon || '🛍️'}</text>
+    <rect x="170" y="295" width="260" height="30" rx="15" fill="${accent}" fill-opacity="0.15"/>
+    <text x="300" y="315" font-size="14" font-weight="700" fill="${accent}" text-anchor="middle" font-family="system-ui, sans-serif">${safeCat}</text>
+    <text x="300" y="362" font-size="22" font-weight="800" fill="#4a3b32" text-anchor="middle" font-family="system-ui, sans-serif">${safeName}</text>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function getDefaultProductImage(product) {
+  return buildProductSvgDataUrl(product) || CATEGORY_IMAGE_MAP[product.category] || '/images/dog_1.webp';
+}
+
 export async function ensureShopAndWorkerSeed() {
   const workerExists = await User.findOne({ role: 'worker' });
   if (!workerExists) {
@@ -84,7 +131,20 @@ export async function ensureShopAndWorkerSeed() {
 
   const productCount = await ShopProduct.countDocuments();
   if (productCount === 0) {
-    await ShopProduct.insertMany(DEMO_SHOP_PRODUCTS);
-    console.log(`[MongoDB] Seeded ${DEMO_SHOP_PRODUCTS.length} Pet Shop products across all categories.`);
+    const withImages = DEMO_SHOP_PRODUCTS.map((p) => ({
+      ...p,
+      image: getDefaultProductImage(p),
+    }));
+    await ShopProduct.insertMany(withImages);
+    console.log(`[MongoDB] Seeded ${withImages.length} Pet Shop products across all categories.`);
+  } else {
+    const missingImages = await ShopProduct.find({ $or: [{ image: { $exists: false } }, { image: '' }] });
+    for (const prod of missingImages) {
+      prod.image = getDefaultProductImage(prod);
+      await prod.save();
+    }
+    if (missingImages.length > 0) {
+      console.log(`[MongoDB] Backfilled product images for ${missingImages.length} Pet Shop items.`);
+    }
   }
 }

@@ -163,6 +163,7 @@ const shopProductSchema = new Schema(
     price: { type: Number, required: true, min: 0.5 },
     stock: { type: Number, default: 20, min: 0 },
     icon: { type: String, default: '🛍️' },
+    image: { type: String, default: '' },
     description: { type: String, default: '' },
     added_by: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },

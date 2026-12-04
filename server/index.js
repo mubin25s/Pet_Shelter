@@ -28,7 +28,7 @@ import {
   ShopOrder,
 } from './models.js';
 import { seedDatabaseIfEmpty } from './seed.js';
-import { ensureShopAndWorkerSeed } from './shopSeed.js';
+import { ensureShopAndWorkerSeed, getDefaultProductImage } from './shopSeed.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1409,7 +1409,7 @@ app.all('/api/messages.php', async (req, res) => {
 // ==========================================
 // PET SHOP ROUTES (/api/shop.php) — SEPARATED FROM SHELTER
 // ==========================================
-app.all('/api/shop.php', async (req, res) => {
+app.all('/api/shop.php', upload.single('image'), async (req, res) => {
   const action = req.query.action || '';
 
   try {
@@ -1422,6 +1422,7 @@ app.all('/api/shop.php', async (req, res) => {
       if (!req.user || (req.user.role !== 'worker' && req.user.role !== 'admin')) {
         return res.json({ success: false, error: 'Unauthorized — Worker or Admin required.' });
       }
+      const uploadedImage = getUploadedImageUrl(req.file);
       const payload = {
         name: (req.body.name || '').trim(),
         category: (req.body.category || 'Food & Nutrition').trim(),
@@ -1431,6 +1432,11 @@ app.all('/api/shop.php', async (req, res) => {
         icon: req.body.icon || '🛍️',
         description: (req.body.description || '').trim(),
       };
+      if (uploadedImage) {
+        payload.image = uploadedImage;
+      } else if (req.body.image && req.body.image.trim()) {
+        payload.image = req.body.image.trim();
+      }
       if (!payload.name) return res.json({ success: false, error: 'Product name is required.' });
 
       if (req.body.id) {
@@ -1439,6 +1445,9 @@ app.all('/api/shop.php', async (req, res) => {
         return res.json({ success: true, product: serializeDoc(updated) });
       }
 
+      if (!payload.image) {
+        payload.image = getDefaultProductImage(payload);
+      }
       const created = await ShopProduct.create({ ...payload, added_by: req.user.id });
       await logActivity(req.user.id, 'shop_product_add', `Added shop item: ${payload.name}`);
       return res.json({ success: true, product: serializeDoc(created) });
