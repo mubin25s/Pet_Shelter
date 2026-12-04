@@ -310,10 +310,12 @@ h1, h2, h3, h4, h5 { line-height: 1.2; }
   gap: 5px;
   padding: 5px 14px;
   border-radius: 20px;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.5px;
   text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge-green { background: rgba(46, 204, 113, 0.15); color: #27ae60; }
