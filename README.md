@@ -3,7 +3,7 @@
 **Pet Shelter** is a full-featured web-based shelter and adoption management platform designed to showcase adoptable pets, process adoption requests, manage rescue reports and donations, and provide role-based dashboards for users, volunteers, and administrators.
 
 🔗 **Live Demo:**  
-👉 https://mfathumsachcha-netizen.github.io/petshelter-Demo/
+👉 https://pet-shelter-nine.vercel.app/
 
 ---
 
