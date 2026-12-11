@@ -2,14 +2,15 @@ import React from 'react';
 import StatusBadge from './StatusBadge';
 import '../styles/cards.css';
 
-function getPetImageUrl(image) {
+export function getPetImageUrl(image) {
   if (!image) return '/images/dog_1.webp';
-  if (image.startsWith('http')) return image;
+  if (image.startsWith('http') || image.startsWith('data:') || image.startsWith('/')) return image;
+  if (image.startsWith('images/')) return '/' + image;
   if (image.startsWith('../')) return image;
-  return '/backend/' + image; // served via PHP server
+  return '/backend/' + image;
 }
 
-export default function PetCard({ pet, onViewDetails }) {
+export default function PetCard({ pet, onViewDetails, isFavorite = false, onToggleFavorite }) {
   const imgUrl = getPetImageUrl(pet.image);
 
   return (
@@ -20,13 +21,31 @@ export default function PetCard({ pet, onViewDetails }) {
           alt={pet.name}
           onError={e => { e.target.src = '/images/dog_1.webp'; }}
         />
+        {onToggleFavorite && (
+          <button
+            type="button"
+            className={`pet-fav-btn ${isFavorite ? 'active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite(pet);
+            }}
+            aria-label={isFavorite ? 'Remove from favorites' : 'Save to favorites'}
+            title={isFavorite ? 'Remove from favorites' : 'Save to favorites'}
+          >
+            {isFavorite ? '❤️' : '🤍'}
+          </button>
+        )}
       </div>
       <div className="pet-card-body">
         <div className="pet-card-header">
           <span className="pet-card-name">{pet.name}</span>
           <StatusBadge status={pet.health_status} />
         </div>
-        <p className="pet-card-type">🐾 {pet.type}</p>
+        <p className="pet-card-type">
+          🐾 {pet.type}
+          {pet.gender && pet.gender !== 'Unknown' ? ` • ${pet.gender}` : ''}
+          {pet.size ? ` • ${pet.size}` : ''}
+        </p>
         <p className="pet-card-desc">{pet.description || 'No description available.'}</p>
         <button
           className="btn btn-primary btn-full"
